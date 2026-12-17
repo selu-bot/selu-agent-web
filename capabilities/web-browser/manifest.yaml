@@ -52,8 +52,8 @@ tools:
           type: string
           description: "Visible text content of the element to click (e.g. 'Sign In')."
       required: []
-    # risk: a click can submit a form, post or buy; stricter class chosen, for Jan to review
-    risk: external
+    # risk: a click can submit a form; write keeps browsing usable at balanced (Jan, 17 Dec 2026)
+    risk: write
     recommended_policy: allow
 
   - name: fill
@@ -125,8 +125,8 @@ tools:
           description: "CSS selector of the element to focus before pressing the key."
       required:
         - key
-    # risk: Enter submits forms; stricter class chosen, for Jan to review
-    risk: external
+    # risk: Enter submits forms; write keeps browsing usable at balanced (Jan, 17 Dec 2026)
+    risk: write
     recommended_policy: allow
 
   - name: scroll
