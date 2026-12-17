@@ -15,6 +15,7 @@ tools:
           description: "The URL to navigate to (e.g. 'https://www.example.com')."
       required:
         - url
+    risk: read
     recommended_policy: allow
 
   - name: get_page_snapshot
@@ -30,6 +31,7 @@ tools:
           type: integer
           description: "Maximum number of characters of page text to include. Default 5000."
       required: []
+    risk: read
     recommended_policy: allow
 
   - name: click
@@ -50,6 +52,8 @@ tools:
           type: string
           description: "Visible text content of the element to click (e.g. 'Sign In')."
       required: []
+    # risk: a click can submit a form, post or buy; stricter class chosen, for Jan to review
+    risk: external
     recommended_policy: allow
 
   - name: fill
@@ -74,6 +78,8 @@ tools:
           description: "Whether to clear existing text before typing. Default true."
       required:
         - value
+    # risk: only types into the page, nothing is sent until a click or key press; for Jan to review
+    risk: write
     recommended_policy: allow
 
   - name: select_option
@@ -97,6 +103,8 @@ tools:
           type: string
           description: "The visible text of the option to select."
       required: []
+    # risk: only changes the form on the page; for Jan to review
+    risk: write
     recommended_policy: allow
 
   - name: press_key
@@ -117,6 +125,8 @@ tools:
           description: "CSS selector of the element to focus before pressing the key."
       required:
         - key
+    # risk: Enter submits forms; stricter class chosen, for Jan to review
+    risk: external
     recommended_policy: allow
 
   - name: scroll
@@ -137,6 +147,7 @@ tools:
           description: "How far to scroll: 'page' for one viewport height, or a number of pixels (e.g. '500'). Default 'page'."
       required:
         - direction
+    risk: read
     recommended_policy: allow
 
   - name: go_back
@@ -147,6 +158,7 @@ tools:
       type: object
       properties: {}
       required: []
+    risk: read
     recommended_policy: allow
 
   - name: wait
@@ -165,6 +177,7 @@ tools:
           description: "Maximum time to wait in seconds. Default 10."
       required:
         - selector
+    risk: read
     recommended_policy: allow
 
   - name: execute_javascript
@@ -181,6 +194,8 @@ tools:
           description: "JavaScript code to execute. Use 'return' to produce a result."
       required:
         - script
+    # risk: arbitrary script on the page can do anything; strictest class, for Jan to review
+    risk: destructive
     recommended_policy: ask
 
   - name: search
@@ -209,6 +224,7 @@ tools:
             - duckduckgo
       required:
         - query
+    risk: read
     recommended_policy: allow
 
   - name: save_state
@@ -227,6 +243,8 @@ tools:
       required:
         - key
         - value
+    # risk: only the skill's own session notes; stricter than read, for Jan to review
+    risk: write
     recommended_policy: allow
 
   - name: load_state
@@ -238,6 +256,7 @@ tools:
       type: object
       properties: {}
       required: []
+    risk: read
     recommended_policy: allow
 
 network:
