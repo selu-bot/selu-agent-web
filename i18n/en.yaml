@@ -45,6 +45,13 @@ capabilities:
       load_state:
         display_name: Load session state
         description: Load all previously saved session state.
+    credentials:
+      SERPAPI_API_KEY:
+        label: "SerpAPI key"
+        description: "A key from serpapi.com that makes web search more reliable. Without any search key, searches run directly in the browser."
+      BRAVE_SEARCH_API_KEY:
+        label: "Brave Search key"
+        description: "A key from brave.com/search/api that makes web search more reliable. With both search keys set, the two services take turns."
 
 approval:
   tools:

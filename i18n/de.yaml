@@ -45,6 +45,13 @@ capabilities:
       load_state:
         display_name: Sitzungszustand laden
         description: Lade den zuvor gespeicherten Sitzungszustand.
+    credentials:
+      SERPAPI_API_KEY:
+        label: "SerpAPI-Schlüssel"
+        description: "Ein Schlüssel von serpapi.com, mit dem die Websuche zuverlässiger wird. Ohne Suchschlüssel läuft die Suche direkt im Browser."
+      BRAVE_SEARCH_API_KEY:
+        label: "Brave-Search-Schlüssel"
+        description: "Ein Schlüssel von brave.com/search/api, mit dem die Websuche zuverlässiger wird. Sind beide Suchschlüssel eingetragen, wechseln sich die Dienste ab."
 
 approval:
   tools:

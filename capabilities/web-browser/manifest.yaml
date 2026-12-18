@@ -267,23 +267,14 @@ filesystem: temp
 credentials:
   - name: SERPAPI_API_KEY
     scope: system
-    description: >
-      API key for SerpAPI (https://serpapi.com). Enables reliable web search
-      without bot-detection issues. Optional — if not provided and no
-      BRAVE_SEARCH_API_KEY is set either, the search tool falls back to
-      performing searches directly in the browser.
     required: false
-
+    label: "SerpAPI key"
+    description: "A key from serpapi.com that makes web search more reliable. Without any search key, searches run directly in the browser."
   - name: BRAVE_SEARCH_API_KEY
     scope: system
-    description: >
-      API key for Brave Search API (https://brave.com/search/api/). Enables
-      reliable web search without bot-detection issues. Optional — if not
-      provided and no SERPAPI_API_KEY is set either, the search tool falls
-      back to performing searches directly in the browser. When both keys
-      are configured, one provider is chosen at random per request to
-      distribute load across free-tier limits.
     required: false
+    label: "Brave Search key"
+    description: "A key from brave.com/search/api that makes web search more reliable. With both search keys set, the two services take turns."
 
 resources:
   max_memory_mb: 2048
