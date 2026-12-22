@@ -28,17 +28,17 @@ class Base(unittest.TestCase):
 class Pictures(Base):
     def test_the_pictures_of_a_slider_in_a_layer(self):
         page = self.open("/news")
-        opened = call("click", self.t, ref=refs(page, "neues-gewinner_22")[0])["page"]
+        opened = call("click", self.t, ref=refs(page, "bericht-ziehung-22")[0])["page"]
         pictures = refs(opened, "picture")
         self.assertEqual(len(pictures), 2)
         first = call("read_document", self.t, ref=pictures[0])
         self.assertEqual(first["status"], "ok", first)
         self.assertEqual(first["kind"], "image")
-        self.assertIn("1353", first["text"])
-        self.assertIn("Adler", first["text"])
+        self.assertIn("4127", first["text"])
+        self.assertIn("Kinokarten", first["text"])
         self.assertIn("may contain mistakes", first["note"])
         second = call("read_document", self.t, ref=pictures[1])
-        self.assertIn("1723", second["text"])
+        self.assertIn("2917", second["text"])
 
     def test_a_small_picture_is_enlarged_before_it_is_read(self):
         # 384x480 with letters ten pixels high: read as it is, rows are lost.
@@ -46,18 +46,18 @@ class Pictures(Base):
         result = call("read_document", self.t, url="/img/table-small")
         self.assertEqual(result["status"], "ok", result)
         self.assertEqual(result["kind"], "image")
-        for number in ("44", "800", "1723", "1130", "1578"):
+        for number in ("71", "360", "2917", "5206", "3382"):
             self.assertIn(number, result["text"])
-        self.assertIn("Germania", result["text"])
+        self.assertIn("Blumentopf", result["text"])
 
     def test_an_img_and_its_address(self):
         page = self.open("/files")
         self.assertIn("Pictures on the page", page)
         listed = call("find_elements", self.t, kind="picture")["elements"]
-        by_ref = call("read_document", self.t, ref=refs(listed, "Gewinnliste")[0])
-        self.assertIn("1353", by_ref["text"])
-        by_url = call("read_document", self.t, url="/img/winners22-2.png")
-        self.assertIn("1723", by_url["text"])
+        by_ref = call("read_document", self.t, ref=refs(listed, "Losliste")[0])
+        self.assertIn("4127", by_ref["text"])
+        by_url = call("read_document", self.t, url="/img/lose22-2.png")
+        self.assertIn("2917", by_url["text"])
 
     def test_something_drawn_is_read_from_a_picture_of_it(self):
         self.open("/files")
@@ -81,7 +81,7 @@ class Files(Base):
         self.assertEqual(result["status"], "ok", result)
         self.assertEqual(result["kind"], "pdf")
         self.assertIn("Mitgliederliste 2026", result["text"])
-        self.assertIn("Petra Beispiel", result["text"])
+        self.assertIn("Ida Beispiel", result["text"])
 
     def test_a_table(self):
         page = self.open("/files")

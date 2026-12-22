@@ -51,63 +51,99 @@ function consent(kind) {
 NEWS = (
     """
 <style>
-.reveal-modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 1004; display: none; }
-.reveal-modal { position: absolute; left: 20%; width: 60%; top: 120px; background: #fff; z-index: 1005; display: none; padding: 16px; }
-.reveal-modal.open, .reveal-modal-bg.open { display: block; }
+.fenster-grund { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 1004; display: none; }
+.fenster { position: absolute; left: 20%; width: 60%; top: 120px; background: #fff; z-index: 1005; display: none; padding: 16px; }
+.fenster.open, .fenster-grund.open { display: block; }
 .slide { width: 384px; height: 240px; background-size: contain; background-repeat: no-repeat; display: inline-block; }
 a { cursor: pointer; }
 </style>
 <h1>Club Musterstadt</h1>
-<h2>Neues aus dem Club</h2>
-<article id="neues-gewinner_22" data-day="22"><h3>Adventskalender</h3><p>Die aktuellen Gewinner</p><div class="box-link"><a>ARTIKEL LESEN</a></div></article>
-<article id="neues-gewinner_21" data-day="21"><h3>Adventskalender</h3><p>Die aktuellen Gewinner</p><div class="box-link"><a>ARTIKEL LESEN</a></div></article>
-<article id="neues-wald" data-day="wald"><h3>Naturlernpfad</h3><p>Ein Rundgang</p><div class="box-link"><a>ARTIKEL LESEN</a></div></article>
+<h2>Berichte aus dem Club</h2>
+<article id="bericht-ziehung-22" data-day="22"><h3>Tombola</h3><p>Die Ziehung des Tages</p><div class="weiter"><a>WEITERLESEN</a></div></article>
+<article id="bericht-ziehung-21" data-day="21"><h3>Tombola</h3><p>Die Ziehung des Tages</p><div class="weiter"><a>WEITERLESEN</a></div></article>
+<article id="bericht-weg" data-day="weg"><h3>Wanderweg</h3><p>Ein Rundgang</p><div class="weiter"><a>WEITERLESEN</a></div></article>
 """
     + FILLER
     + """
 <div id="magazine"></div>
-<div class="reveal-modal-bg"></div>
-<div id="detail" class="reveal-modal">
+<div class="fenster-grund"></div>
+<div id="detail" class="fenster">
   <h2 id="detail-title"></h2>
   <div id="slides"></div>
   <p id="detail-text"></p>
-  <a class="close-reveal-modal">FENSTER SCHLIESSEN</a>
+  <a class="fenster-zu">ZURÜCK ZUR LISTE</a>
 </div>
 <script>
-const texts = { '22': 'Wenn Sie gewonnen haben, holen Sie Ihren Gewinn bis 27.01. ab.', '21': 'Die Gewinner vom 21. Dezember.', 'wald': 'Der Pfad wurde gepflegt.' };
-for (const a of document.querySelectorAll('article .box-link a')) {
+const texts = { '22': 'Preise liegen bis Ende Juni im Vereinsheim bereit.', '21': 'Die Ziehung vom 21. Mai.', 'weg': 'Der Pfad wurde gepflegt.' };
+for (const a of document.querySelectorAll('article .weiter a')) {
   a.addEventListener('click', () => {
     const day = a.closest('article').dataset.day;
-    document.getElementById('detail-title').textContent = 'Artikel ' + day;
+    document.getElementById('detail-title').textContent = 'Bericht ' + day;
     document.getElementById('detail-text').textContent = texts[day];
     const slides = document.getElementById('slides');
     slides.innerHTML = '';
-    if (day !== 'wald') {
+    if (day !== 'weg') {
       for (const n of [1, 2, 1, 2]) {
         const d = document.createElement('div');
         d.className = 'slide';
-        d.style.backgroundImage = 'url("/img/winners' + day + '-' + n + '.png")';
+        d.style.backgroundImage = 'url("/img/lose' + day + '-' + n + '.png")';
         slides.appendChild(d);
       }
     }
-    document.querySelector('.reveal-modal-bg').classList.add('open');
+    document.querySelector('.fenster-grund').classList.add('open');
     document.getElementById('detail').classList.add('open');
-    location.hash = 'neues-' + day;
+    location.hash = 'bericht-' + day;
   });
 }
-document.querySelector('.close-reveal-modal').addEventListener('click', () => {
-  document.querySelector('.reveal-modal-bg').classList.remove('open');
+document.querySelector('.fenster-zu').addEventListener('click', () => {
+  document.querySelector('.fenster-grund').classList.remove('open');
   document.getElementById('detail').classList.remove('open');
 });
 setTimeout(() => {
   document.getElementById('magazine').innerHTML = '<h2>Magazin</h2>' +
-    '<div><h3>Wohlstand ohne Wachstum</h3><a href="/page2" target="_blank">ARTIKEL LESEN</a></div>';
+    '<div><h3>Wohlstand ohne Wachstum</h3><a href="/page2" target="_blank">WEITERLESEN</a></div>';
 }, 500);
 </script>
 """
 )
 
+# Forty boxes that open on a click anywhere in them, each with a link that
+# does the same; odd and even ones show different pictures.
+CARDS = """
+<style>
+.grund { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 1004; display: none; }
+.blatt { position: fixed; left: 20%; width: 60%; top: 80px; background: #fff; z-index: 1005; display: none; padding: 16px; }
+.blatt.open, .grund.open { display: block; }
+.karte { cursor: pointer; border: 1px solid #999; margin: 4px; padding: 4px; }
+</style>
+<h1>Viele Karten</h1>
+<div id="karten"></div>
+<div class="grund"></div>
+<div id="blatt" class="blatt"><h2 id="blatt-titel"></h2><img id="blatt-bild" width="384" height="240" alt=""><a id="blatt-zu">ZURÜCK ZUR LISTE</a></div>
+<script>
+function auf(n) {
+  document.getElementById('blatt-titel').textContent = 'Karte ' + n + ' von innen';
+  document.getElementById('blatt-bild').src = '/img/lose22-' + (n % 2 ? 1 : 2) + '.png';
+  document.querySelector('.grund').classList.add('open');
+  document.getElementById('blatt').classList.add('open');
+}
+for (let n = 1; n <= 40; n++) {
+  const karte = document.createElement('div');
+  karte.className = 'karte';
+  karte.innerHTML = '<h3>Karte ' + n + '</h3><p>Ein Satz zur Karte.</p><a>AUFSCHLAGEN</a>';
+  karte.addEventListener('click', () => auf(n));
+  karte.setAttribute('onclick', '');
+  document.getElementById('karten').appendChild(karte);
+}
+document.getElementById('blatt-zu').addEventListener('click', () => {
+  document.querySelector('.grund').classList.remove('open');
+  document.getElementById('blatt').classList.remove('open');
+});
+</script>
+"""
+
 PAGES = {
+    "/cards": page("Viele Karten", CARDS),
     "/": page("Start", "<h1>Start</h1><p>Willkommen.</p><a href='/page2'>Zweite Seite</a>"),
     "/page2": page("Zweite Seite", "<h1>Zweite Seite</h1><p>Hier steht der zweite Text.</p><a href='/'>Start</a>"),
     "/consent": page(
@@ -222,7 +258,7 @@ PAGES = {
     "/files": page(
         "Dateien",
         "<h1>Dateien</h1><a href='/doc/liste.pdf'>Liste als PDF</a> <a href='/doc/zahlen.csv'>Zahlen</a> "
-        "<a href='/download/liste.pdf'>Herunterladen</a> <img src='/img/winners22-1.png' alt='Gewinnliste' width='384' height='240'>"
+        "<a href='/download/liste.pdf'>Herunterladen</a> <img src='/img/lose22-1.png' alt='Losliste' width='384' height='240'>"
         "<a href='/page2'>Eine Seite</a><canvas id='c' width='300' height='120'></canvas>"
         "<script>const x = document.getElementById('c').getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 300, 120); x.fillStyle = '#000'; x.font = '28px sans-serif'; x.fillText('Leinwand 4711', 20, 70);</script>",
     ),
@@ -241,12 +277,12 @@ def small_table() -> bytes:
     except OSError:
         font = ImageFont.load_default(13)
     rows = [
-        ("Gewinn-", "Spender", "Gewinn"),
-        ("44", "Adler Apotheke", "Gutschein 25,--"),
-        ("800", "Fa. Eimermacher", "Set Hautpflege"),
-        ("1723", "Germania Apotheke", "Gutschein 50,--"),
-        ("1130", "Hillebrandt GmbH", "Geldpreis 100,--"),
-        ("1578", "Servicecenter", "Monatskarte"),
+        ("Los", "Preis", "Wert"),
+        ("71", "Kinokarten", "zwei Karten"),
+        ("360", "Teeservice", "sechs Tassen"),
+        ("2917", "Blumentopf", "mit Erde"),
+        ("5206", "Werkzeugkoffer", "42 Teile"),
+        ("3382", "Thermoskanne", "ein Liter"),
     ]
     for row, cells in enumerate(rows):
         for x, cell in zip((22, 90, 230), cells, strict=True):
@@ -301,21 +337,21 @@ _files: dict[str, tuple[str, bytes]] = {}
 
 def files() -> dict[str, tuple[str, bytes]]:
     if not _files:
-        _files["/img/winners22-1.png"] = (
+        _files["/img/lose22-1.png"] = (
             "image/jpeg",
-            picture(["Gewinnnummer  Spender", "1353  Adler Apotheke", "0800  Buchhandlung"]),
+            picture(["Losnummer  Preis", "4127  Kinokarten", "0360  Teeservice"]),
         )
-        _files["/img/winners22-2.png"] = (
+        _files["/img/lose22-2.png"] = (
             "image/png",
-            picture(["Gewinnnummer  Spender", "1723  Germania", "1130  Hillebrandt"]),
+            picture(["Losnummer  Preis", "2917  Blumentopf", "5206  Werkzeug"]),
         )
         # As one real site serves it: a PNG called a JPEG, filled up with zeros.
         _files["/img/table-small"] = ("image/jpeg", small_table().ljust(262144, b"\0"))
-        _files["/img/winners21-1.png"] = ("image/png", picture(["Gewinnnummer  Spender", "0044  Stadtwerke"]))
-        _files["/img/winners21-2.png"] = ("image/png", picture(["Gewinnnummer  Spender", "1578  Freibad"]))
+        _files["/img/lose21-1.png"] = ("image/png", picture(["Losnummer  Preis", "0071  Fahrradlampe"]))
+        _files["/img/lose21-2.png"] = ("image/png", picture(["Losnummer  Preis", "3382  Picknickkorb"]))
         _files["/doc/liste.pdf"] = (
             "application/pdf",
-            pdf(["Mitgliederliste 2026", "Vorsitz: Petra Beispiel", "Kasse: Theo Muster"]),
+            pdf(["Mitgliederliste 2026", "Vorsitz: Ida Beispiel", "Kasse: Otto Muster"]),
         )
         _files["/download/liste.pdf"] = _files["/doc/liste.pdf"]
         _files["/doc/zahlen.csv"] = ("text/csv", "Monat;Betrag\nJanuar;120\nFebruar;95\n".encode())
@@ -371,6 +407,32 @@ class Handler(BaseHTTPRequestHandler):
             time.sleep(int(parse_qs(parsed.query).get("ms", ["500"])[0]) / 1000)
             name = parse_qs(parsed.query).get("name", ["x"])[0]
             self._send(200, "text/html; charset=utf-8", page(f"Langsam {name}", f"<h1>Langsame Seite {name}</h1>"))
+        elif path == "/hang":
+            # A page whose scripts wait for its style sheet.
+            body = page(
+                "Zähe Seite",
+                "<link rel='stylesheet' href='/hang.css'><h1>Zähe Seite</h1>"
+                "<p>Diese Seite zeigt ihren Inhalt sofort, ihre Knöpfe aber erst, wenn alles geladen ist.</p>"
+                "<p id='out'>noch zu</p>"
+                "<button id='b'>Aufmachen</button>"
+                "<script>document.getElementById('b').onclick = () => "
+                "{ document.getElementById('out').textContent = 'jetzt offen'; };</script>",
+            )
+            self._send(200, "text/html; charset=utf-8", body)
+        elif path == "/hang.css":
+            server = self.server
+            if server.hangs > 0:  # type: ignore[attr-defined]
+                # The file begins and never comes to an end.
+                server.hangs -= 1  # type: ignore[attr-defined]
+                self.send_response(200)
+                self.send_header("Content-Type", "text/css")
+                self.send_header("Content-Length", "50000")
+                self.end_headers()
+                self.wfile.write(b"h1 { color: #333; }\n")
+                self.wfile.flush()
+                server.let_go.wait(120)  # type: ignore[attr-defined]
+            else:
+                self._send(200, "text/css", b"h1 { color: #333; }\n")
         elif path == "/missing":
             self._send(
                 404, "text/html; charset=utf-8", page("Nicht gefunden", "<h1>404</h1><p>Diese Seite gibt es nicht.</p>")
@@ -422,6 +484,9 @@ class Site:
         self.server = ThreadingHTTPServer((host, port), Handler)
         self.server.seen = []  # type: ignore[attr-defined]
         self.server.posted = []  # type: ignore[attr-defined]
+        # How many of the next requests for /hang.css never come to an end.
+        self.server.hangs = 0  # type: ignore[attr-defined]
+        self.server.let_go = threading.Event()  # type: ignore[attr-defined]
         self.port = self.server.server_address[1]
         self.url = f"http://127.0.0.1:{self.port}"
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -434,7 +499,11 @@ class Site:
     def posted(self) -> list:
         return self.server.posted  # type: ignore[attr-defined]
 
+    def hang(self, times: int) -> None:
+        self.server.hangs = times  # type: ignore[attr-defined]
+
     def stop(self) -> None:
+        self.server.let_go.set()  # type: ignore[attr-defined]
         self.server.shutdown()
 
 

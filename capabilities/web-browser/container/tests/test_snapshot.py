@@ -26,14 +26,14 @@ class Base(unittest.TestCase):
 class Listing(Base):
     def test_links_without_an_address_are_listed(self):
         page = self.open("/news")
-        lines = [line for line in page.split("\n") if "ARTIKEL LESEN" in line and line.startswith("[")]
+        lines = [line for line in page.split("\n") if "WEITERLESEN" in line and line.startswith("[")]
         self.assertGreaterEqual(len([line for line in lines if "(no address)" in line]), 3)
 
     def test_what_is_named_alike_is_told_apart(self):
         page = self.open("/news")
-        self.assertIn('in "Adventskalender"', page)
-        self.assertIn("#neues-gewinner_21", page)
-        self.assertIn('in "Naturlernpfad"', page)
+        self.assertIn('in "Tombola"', page)
+        self.assertIn("#bericht-ziehung-21", page)
+        self.assertIn('in "Wanderweg"', page)
 
     def test_what_is_hidden_is_not_listed(self):
         page = self.open("/things")
@@ -63,32 +63,32 @@ class Listing(Base):
 class Layers(Base):
     def test_an_open_layer_comes_first(self):
         page = self.open("/news")
-        result = call("click", self.t, ref=refs(page, "neues-gewinner_22")[0])
+        result = call("click", self.t, ref=refs(page, "bericht-ziehung-22")[0])
         self.assertEqual(result["status"], "ok", result)
         self.assertIn("=== Open layer", result["page"])
-        self.assertIn("Wenn Sie gewonnen haben", result["page"])
+        self.assertIn("Preise liegen bis Ende Juni", result["page"])
         # Its close button is listed although it is a link without address.
-        self.assertTrue(refs(result["page"], "FENSTER SCHLIESSEN"))
+        self.assertTrue(refs(result["page"], "ZURÜCK ZUR LISTE"))
         # The pictures of the slider: four slides, two different pictures.
         self.assertEqual(len(refs(result["page"], "picture")), 2)
         snapshot = call("get_page_snapshot", self.t)["page"]
         self.assertLess(snapshot.index("=== Open layer"), snapshot.index("=== Elements"))
         self.assertIn("! A layer", snapshot)
         # The layer is at the very end of a long page and still not cut off.
-        self.assertLess(snapshot.index("Wenn Sie gewonnen haben"), 800)
+        self.assertLess(snapshot.index("Preise liegen bis Ende Juni"), 800)
 
     def test_closing_the_layer_is_told(self):
         page = self.open("/news")
-        opened = call("click", self.t, ref=refs(page, "neues-gewinner_22")[0])
-        closed = call("click", self.t, ref=refs(opened["page"], "FENSTER SCHLIESSEN")[0])
+        opened = call("click", self.t, ref=refs(page, "bericht-ziehung-22")[0])
+        closed = call("click", self.t, ref=refs(opened["page"], "ZURÜCK ZUR LISTE")[0])
         self.assertEqual(closed["status"], "ok", closed)
         self.assertIn("The layer is closed", closed["page"])
         self.assertNotIn("! A layer", call("get_page_snapshot", self.t)["page"])
 
     def test_a_click_by_text_prefers_what_is_in_the_layer_on_top(self):
         page = self.open("/news")
-        call("click", self.t, ref=refs(page, "neues-gewinner_22")[0])
-        closed = call("click", self.t, text="FENSTER SCHLIESSEN")
+        call("click", self.t, ref=refs(page, "bericht-ziehung-22")[0])
+        closed = call("click", self.t, text="ZURÜCK ZUR LISTE")
         self.assertEqual(closed["status"], "ok", closed)
 
 
@@ -121,7 +121,7 @@ class LongPages(Base):
 
     def test_find_on_page_says_when_it_may_be_in_a_picture(self):
         self.open("/files")
-        found = call("find_on_page", self.t, query="1353")
+        found = call("find_on_page", self.t, query="4127")
         self.assertEqual(found["times_in_text"], 0)
         self.assertIn("picture", found["note"])
 
@@ -137,7 +137,7 @@ class LongPages(Base):
         self.open("/files")
         pictures = call("find_elements", self.t, kind="picture")
         self.assertGreaterEqual(pictures["found"], 2)
-        self.assertIn("Gewinnliste", pictures["elements"])
+        self.assertIn("Losliste", pictures["elements"])
         self.assertIn("(canvas)", pictures["elements"])
         self.assertEqual(call("find_elements", self.t, query="Gibt es nicht")["found"], 0)
 
@@ -153,8 +153,8 @@ class Frames(Base):
         self.assertEqual(result["status"], "ok", result)
         self.assertIn("Im Rahmen gewählt", result["page"])
         field = refs(page, "Ort")[0]
-        self.assertEqual(call("fill", self.t, ref=field, value="Greven")["status"], "ok")
-        self.assertIn('value="Greven"', call("get_page_snapshot", self.t, what="elements")["page"])
+        self.assertEqual(call("fill", self.t, ref=field, value="Musterstadt")["status"], "ok")
+        self.assertIn('value="Musterstadt"', call("get_page_snapshot", self.t, what="elements")["page"])
 
     def test_a_click_by_text_reaches_into_a_frame(self):
         self.open("/frame")

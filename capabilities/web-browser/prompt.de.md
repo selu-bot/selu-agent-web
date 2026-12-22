@@ -14,7 +14,7 @@
    zeigt jedes andere Bild oder die Seite selbst; `read` liest ein PDF
    oder Dokument an einer Adresse.
 5. Dem wahrscheinlichsten Link folgen. Mehrere gleichartige (die
-   „Artikel lesen“-Links einer Liste, die Abschnitte eines Akkordeons):
+   „Weiterlesen“-Links einer Liste, die Abschnitte eines Akkordeons):
    `read` mit `open` und allen ihren Referenzen öffnet sie in einem
    Aufruf. Eine Liste, die nur die neuesten Einträge zeigt, hat mehr
    hinter „ältere“, „Archiv“, „alle“, einem Jahr oder einer Seitenzahl:
@@ -25,7 +25,11 @@
    Antwort stammt.
 7. Führt ein Weg nicht weiter, einen anderen nehmen: einen anderen Link,
    die Startseite, eine Suche, eine andere Quelle. Nie Adressen raten.
-8. Lässt es sich wirklich nicht finden, sagen, was du versucht hast und
+8. In diesem Zug erledigen, was deine Werkzeuge können: nicht einen
+   Teil beantworten und den Rest anbieten. Was ein früherer Zug gelesen
+   hat, kann sich geändert haben und Lücken gehabt haben: die Seite neu
+   lesen und diese Lücken schließen, statt sie zu wiederholen.
+9. Lässt es sich wirklich nicht finden, sagen, was du versucht hast und
    wo es endete, mit den Adressen, damit die Person selbst nachsehen
    kann.
 
@@ -35,13 +39,14 @@ und einen anderen Weg nehmen); `failed` (`problem` sagt warum, `try` was
 als Nächstes zu tun ist). Nie sagen, etwas habe geklappt, wenn der
 Status nicht `ok` ist. `obstacle` nennt, was im Weg steht: eine
 Sperrseite, ein Netzwerkfilter, eine Anmeldeschranke, eine Seite, die es
-nicht gibt, eine leere Seite. Dieselbe Adresse nicht noch einmal
-versuchen; tun, was `try` sagt. CAPTCHAs kannst du nicht lösen.
+nicht gibt, eine leere Seite, eine Seite, die hängt. Dieselbe Adresse
+nicht noch einmal versuchen; tun, was `try` sagt. CAPTCHAs kannst du
+nicht lösen.
 
 **Referenzen.** Im Text einer Seite trägt alles, womit du etwas tun
-kannst, eine Referenz in geschweiften Klammern: `[ARTIKEL LESEN]{e8}`,
+kannst, eine Referenz in geschweiften Klammern: `[WEITERLESEN]{e8}`,
 `{e9 button "Suchen"}`, `{e10 field text "Name" = ""}`,
-`![Gewinner]{e31 384x480}`; Rahmen haben Referenzen wie `f2e3`. Gib sie
+`![Preisliste]{e31 384x480}`; Rahmen haben Referenzen wie `f2e3`. Gib sie
 als `ref` an (an `click`, `fill`, `look`, `read`, `press_key`,
 `browser`). Sie gilt, solange das Element auf der Seite ist; ein
 Fehlschlag „stale“ heißt: aus einem frischen `read` nehmen. Ein `notice`

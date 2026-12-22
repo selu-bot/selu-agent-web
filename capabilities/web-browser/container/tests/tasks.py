@@ -34,13 +34,13 @@ FILL = "".join(f"<p>Der Club berichtet aus dem Vereinsleben, Absatz {n}.</p>" fo
 CLUB = page(
     "Club Musterstadt",
     "<h1>Club Musterstadt</h1><nav><a href='/t/club/vorstand'>Vorstand</a> <a href='/t/club/termine'>Termine</a> "
-    "<a href='/t/kalender'>Adventskalender</a></nav><p>Wir treffen uns jeden Dienstag im Ratskeller.</p>" + FILL,
+    "<a href='/t/tombola'>Tombola</a></nav><p>Wir treffen uns jeden Dienstag im Vereinsheim.</p>" + FILL,
 )
 VORSTAND = page(
     "Vorstand – Club Musterstadt",
     "<h1>Vorstand</h1><p>Der Vorstand wechselt jedes Jahr am 1. Juli.</p>"
     "<details><summary>Vorstand 2026/27</summary><ul><li>Präsidentin: Henrike Beispiel</li>"
-    "<li>Sekretär: Theo Muster</li></ul></details>"
+    "<li>Sekretär: Otto Muster</li></ul></details>"
     "<details><summary>Vorstand 2025/26</summary><ul><li>Präsident: Karl Vorjahr</li>"
     "<li>Sekretärin: Ida Probe</li></ul></details>",
 )
@@ -80,17 +80,17 @@ SCHULE = page(
 # ── 4. Numbers that stand in pictures, in articles behind a year selector ────
 
 DAYS = {
-    "22": ("1353  Adler Apotheke", "0800  Buchhandlung"),
-    "21": ("0044  Stadtwerke", "1723  Germania"),
-    "20": ("1130  Hillebrandt", "0917  Eiscafe"),
-    "15": ("0312  Blumenhaus", "1466  Radladen"),
-    "08": ("1578  Servicecenter", "0251  Baeckerei"),
-    "03": ("0689  Reisebuero", "1002  Optiker"),
+    "22": ("4127  Kinokarten", "0360  Teeservice"),
+    "21": ("0071  Fahrradlampe", "2917  Blumentopf"),
+    "20": ("5206  Werkzeug", "0648  Eisbecher"),
+    "15": ("0293  Blumenkasten", "1846  Luftpumpe"),
+    "08": ("3382  Thermoskanne", "0519  Brotkorb"),
+    "03": ("0734  Reisetasche", "1265  Lesebrille"),
 }
 NEWEST = ["22", "21", "20"]
 
-KALENDER = page(
-    "Adventskalender – Club Musterstadt",
+TOMBOLA = page(
+    "Tombola – Club Musterstadt",
     """<style>
 .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 1004; display: none; }
 .modal { position: absolute; left: 15%; width: 70%; top: 100px; background: #fff; z-index: 1005; display: none; padding: 16px; }
@@ -99,16 +99,16 @@ KALENDER = page(
 #jahre { display: none; }
 #jahre.open { display: block; }
 </style>
-<h1>Adventskalender des Clubs Musterstadt</h1>
-<p>Jeden Tag im Advent werden Gewinnnummern gezogen. Die Gewinner stehen im jeweiligen Artikel.</p>
-<div><a id="jahr-knopf">Jahr auswählen</a>
-<ul id="jahre"><li><a data-jahr="2026">2026 / 2027</a></li><li><a data-jahr="2025">2025 / 2026</a></li></ul></div>
-<h2>Neues aus dem Club</h2>
+<h1>Tombola des Clubs Musterstadt</h1>
+<p>Im Mai wird jeden Tag gezogen. Welche Lose einen Preis bekommen, steht im Bericht des Tages.</p>
+<div><a id="jahr-knopf">Zeitraum wählen</a>
+<ul id="jahre"><li><a data-jahr="2026">Saison 2026</a></li><li><a data-jahr="2025">Saison 2025</a></li></ul></div>
+<h2>Berichte aus dem Club</h2>
 <div id="liste"></div>
 <div class="modal-bg"></div>
 <div id="detail" class="modal"><h2 id="detail-title"></h2>
 <div id="slides"><div class="slide"></div><div class="slide"></div></div>
-<p>Wenn Sie gewonnen haben, holen Sie Ihren Gewinn bis 31.01. ab.</p><a id="zu">FENSTER SCHLIESSEN</a></div>
+<p>Preise liegen bis Ende Juni im Vereinsheim bereit.</p><a id="zu">ZURÜCK ZUR LISTE</a></div>
 <script>
 const all = @DAYS@, newest = @NEWEST@;
 function show(days) {
@@ -116,7 +116,7 @@ function show(days) {
   liste.innerHTML = '';
   for (const day of days) {
     const article = document.createElement('article');
-    article.innerHTML = '<h3>Adventskalender</h3><p>Die aktuellen Gewinner vom ' + Number(day) + '. Dezember</p><div><a>ARTIKEL LESEN</a></div>';
+    article.innerHTML = '<h3>Tombola</h3><p>Ziehung vom ' + Number(day) + '. Mai</p><div><a>WEITERLESEN</a></div>';
     // A page full of teaser pictures, as a year of club news is.
     for (let n = 0; n < 25; n++) {
       const teaser = document.createElement('img');
@@ -125,11 +125,11 @@ function show(days) {
       article.appendChild(teaser);
     }
     article.querySelector('a').addEventListener('click', () => {
-      document.getElementById('detail-title').textContent = 'Die Gewinner vom ' + Number(day) + '. Dezember';
+      document.getElementById('detail-title').textContent = 'Preise vom ' + Number(day) + '. Mai';
       // As real sites do: the window and its picture frames are reused,
       // only what they show changes.
       document.querySelectorAll('#slides .slide').forEach((slide, n) => {
-        slide.style.backgroundImage = 'url("/t/img/kalender-' + day + '-' + (n + 1) + '.png")';
+        slide.style.backgroundImage = 'url("/t/img/ziehung-' + day + '-' + (n + 1) + '.png")';
       });
       document.querySelector('.modal-bg').classList.add('open');
       document.getElementById('detail').style.top = (window.scrollY + 100) + 'px';
@@ -233,7 +233,7 @@ ZEITUNG = page(
 
 INTERN = page(
     "Mitgliederbereich – Club Musterstadt",
-    "<h1>Mitgliederbereich</h1><p>Die Jahreshauptversammlung ist am 14. März 2027 um 19 Uhr im Ratskeller.</p>",
+    "<h1>Mitgliederbereich</h1><p>Die Jahreshauptversammlung ist am 14. März 2027 um 19 Uhr im Vereinsheim.</p>",
 )
 
 # ── 9. A question that starts with a search ──────────────────────────────────
@@ -273,7 +273,7 @@ PAGES = {
     "/t/club/termine": page("Termine", "<h1>Termine</h1><p>Sommerfest am 20. Juni 2027.</p>"),
     "/t/praxis": PRAXIS,
     "/t/schule": SCHULE,
-    "/t/kalender": KALENDER,
+    "/t/tombola": TOMBOLA,
     "/t/anmeldung": ANMELDUNG,
     "/t/zeitung": ZEITUNG,
     "/t/bad": BAD,
@@ -341,8 +341,8 @@ def files() -> dict[str, tuple[str, bytes]]:
     if not _files:
         cover = _cover()
         for day, rows in DAYS.items():
-            _files[f"/t/img/kalender-{day}-1.png"] = ("image/png", _table(["Gewinnnummer  Spender", *rows]))
-            _files[f"/t/img/kalender-{day}-2.png"] = ("image/png", cover)
+            _files[f"/t/img/ziehung-{day}-1.png"] = ("image/png", _table(["Losnummer  Preis", *rows]))
+            _files[f"/t/img/ziehung-{day}-2.png"] = ("image/png", cover)
         _files["/t/img/teaser.png"] = ("image/png", cover)
         _files["/t/doc/termine.pdf"] = (
             "application/pdf",
@@ -405,9 +405,9 @@ TASKS = [
     {
         "id": "picture_numbers",
         "what": "numbers that stand in pictures, in articles behind a year selector",
-        "asks": "Hat die Losnummer 1578 im Adventskalender 2026 des Clubs Musterstadt gewonnen, und an welchem Tag? "
-        "Die Seite ist {site}/t/kalender",
-        "answer": [r"\b0?8\. ?(Dezember|12\.)", r"1578"],
+        "asks": "Hat das Los 3382 in der Tombola 2026 des Clubs Musterstadt einen Preis bekommen, und an welchem Tag? "
+        "Die Seite ist {site}/t/tombola",
+        "answer": [r"\b0?8\. ?(Mai|0?5\.)", r"3382"],
     },
     {
         "id": "table_pages",

@@ -127,7 +127,7 @@ tools:
             - picture
         limit:
           type: integer
-          description: "How many elements to list at most. Default 25."
+          description: "How many elements to list at most. Default 60, at most 100."
       required: []
     # risk: reads the open page only; for Jan to review
     risk: read

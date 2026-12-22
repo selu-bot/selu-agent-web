@@ -59,12 +59,12 @@ class FailedActions(Base):
 
     def test_text_with_several_matches_takes_none_and_lists_them(self):
         self.open("/news")
-        result = call("click", self.t, text="ARTIKEL LESEN")
+        result = call("click", self.t, text="WEITERLESEN")
         self.assertEqual(result["status"], "failed", result)
         self.assertIn("None was chosen", result["problem"])
-        self.assertGreaterEqual(len(refs(result["matches"], "ARTIKEL LESEN")), 3)
-        self.assertIn("neues-gewinner_22", result["matches"])
-        self.assertNotIn("Artikel 22", call("get_page_snapshot", self.t)["page"])
+        self.assertGreaterEqual(len(refs(result["matches"], "WEITERLESEN")), 3)
+        self.assertIn("bericht-ziehung-22", result["matches"])
+        self.assertNotIn("Bericht 22", call("get_page_snapshot", self.t)["page"])
 
     def test_text_that_is_nowhere(self):
         self.open("/things")
@@ -133,10 +133,10 @@ class StaleReferences(Base):
 class WorkingActions(Base):
     def test_a_link_without_address_is_clicked_by_its_reference(self):
         page = self.open("/news")["page"]
-        ref = refs(page, "neues-gewinner_22")[0]
+        ref = refs(page, "bericht-ziehung-22")[0]
         result = call("click", self.t, ref=ref)
         self.assertEqual(result["status"], "ok", result)
-        self.assertIn("Artikel 22", result["page"])
+        self.assertIn("Bericht 22", result["page"])
 
     def test_a_checkbox(self):
         page = self.open("/things")["page"]

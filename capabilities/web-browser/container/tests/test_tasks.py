@@ -130,38 +130,38 @@ class Tasks(unittest.TestCase):
         # Before: open the menu, choose the year, then article by article:
         # open it, read its first picture, close it.
         before = Way()
-        page = before("navigate", url=self.url + "/t/kalender")["page"]
-        self.assertEqual(len(refs(page, "ARTIKEL LESEN")), 3)
-        result = before("click", ref=refs(page, "Jahr auswählen")[0])
-        result = before("click", ref=refs(result["page"], "2026 / 2027")[0])
-        articles = refs(result["page"], "ARTIKEL LESEN")
+        page = before("navigate", url=self.url + "/t/tombola")["page"]
+        self.assertEqual(len(refs(page, "WEITERLESEN")), 3)
+        result = before("click", ref=refs(page, "Zeitraum wählen")[0])
+        result = before("click", ref=refs(result["page"], "Saison 2026")[0])
+        articles = refs(result["page"], "WEITERLESEN")
         self.assertEqual(len(articles), 6)
         found = ""
         for article in articles:
             layer = before("click", ref=article)["page"]
             read = before("read_document", ref=refs(layer, "picture")[0])
-            if "1578" in json.dumps(read):
+            if "3382" in json.dumps(read):
                 found = layer + json.dumps(read)
                 break
-            before("click", ref=refs(layer, "FENSTER SCHLIESSEN")[0])
+            before("click", ref=refs(layer, "ZURÜCK ZUR LISTE")[0])
         before.said = found
 
         # Now: the page with what its closed menu holds, the year, and all
         # articles in one call, each with its picture.
         now = Way()
-        page = now("read", url=self.url + "/t/kalender")["page"]
-        year = re.search(r"\[2026 / 2027\]\{(\w+)\}", page)
+        page = now("read", url=self.url + "/t/tombola")["page"]
+        year = re.search(r"\[Saison 2026\]\{(\w+)\}", page)
         self.assertTrue(year, "the entries of the closed menu are part of the page")
         result = now("click", ref=year.group(1))
         self.assertIn("activated directly", result["happened"])
-        articles = refs(result["page"], "ARTIKEL LESEN")
+        articles = refs(result["page"], "WEITERLESEN")
         self.assertEqual(len(articles), 6)
         result = now("read", open=articles)
         self.assertEqual(result["status"], "ok", result)
         self.assertEqual(len(result["opened"]), 6)
-        winner = next(p for p in result["pictures"] if "1578" in p["recognised_text"])
+        winner = next(p for p in result["pictures"] if "3382" in p["recognised_text"])
         showed = next(entry["showed"] for entry in result["opened"] if entry["ref"] == winner["of"])
-        self.assertIn("8. Dezember", showed)
+        self.assertIn("8. Mai", showed)
         # One picture per article for the model to look at: the table, not the cover.
         self.assertEqual(len(result["images"]), 6)
         self.assertEqual([image["of"] for image in result["images"]], articles)

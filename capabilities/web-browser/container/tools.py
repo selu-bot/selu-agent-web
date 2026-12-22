@@ -60,6 +60,17 @@ def failed(problem: str, hint: str = "", page: str = "") -> dict:
     return answer
 
 
+OPENED_AGAIN = "The page hung while loading, so the browser was started afresh and the page was opened again."
+HUNG = (
+    "The page did not finish loading, also not after the browser was started afresh twice: its scripts have not "
+    "run, so its links and buttons will do nothing. This is what is there so far."
+)
+HUNG_NEXT = (
+    "What the page says can be read below. To click on it, read its address again in a minute; if it hangs "
+    "again, say so and name the address."
+)
+
+
 class Call:
     """One call: whose tabs, with which settings."""
 
@@ -77,6 +88,17 @@ class Call:
         page = self.thread.page()
         assert page is not None
         self.page = page
+
+    async def go(self, url: str) -> tuple[Any, str]:
+        """Open an address in this conversation's tab: the site's response
+        and how the loading went (see `Browser.go`)."""
+        try:
+            self.thread, self.page, response, how = await self.browser.go(self.thread_id, url)
+        except BaseException:
+            # After a fresh start the conversation has another tab.
+            await self.open()
+            raise
+        return response, how
 
     def tab(self) -> tuple[int, int]:
         return self.thread.active + 1, len(self.thread.tabs)
@@ -386,10 +408,13 @@ async def navigate(call: Call, args: dict) -> dict:
         return failed("Only http and https addresses can be opened.")
     await call.open()
     happened = []
+    how = ""
     try:
-        response = await call.page.goto(url, wait_until="domcontentloaded")
+        response, how = await call.go(url)
+        if how == "again":
+            happened.append(OPENED_AGAIN)
     except PlaywrightTimeout:
-        happened.append("The page did not finish loading in 30 seconds; this is what is there so far.")
+        happened.append("The site did not answer in 30 seconds; this is what is there so far.")
         response = None
     except PlaywrightError as exc:
         text = str(exc)
@@ -414,6 +439,8 @@ async def navigate(call: Call, args: dict) -> dict:
     view, consent_note = await call.tidy_up(view)
     call.browser.dirty()
     answer: dict[str, Any] = {"status": "ok"}
+    if how == "hung":
+        answer.update({"status": "failed", "obstacle": "hung", "problem": HUNG, "try": HUNG_NEXT})
     if response is not None and response.status >= 400:
         happened.append(f"The site answered with an error page (HTTP {response.status}).")
         answer["status"] = "failed"
@@ -528,19 +555,32 @@ async def find_elements(call: Call, args: dict) -> dict:
             "field": ("input", "textarea", "select", "checkbox", "radio", "switch"),
             "fields": ("input", "textarea", "select", "checkbox", "radio", "switch"),
         }.get(kind)
-        for e in view.elements:
-            if kinds and e["kind"] not in kinds:
-                continue
-            if fits(e, ("label", "href", "context", "near", "name", "placeholder", "ref")):
-                total += 1
-                if len(lines) < limit:
-                    lines.append(describe(e))
-                    call.thread.known.add(e["ref"])
+        matches = [
+            e
+            for e in view.elements
+            if (not kinds or e["kind"] in kinds)
+            and fits(e, ("label", "href", "context", "near", "name", "placeholder", "ref"))
+        ]
+        total += len(matches)
+        room = limit - len(lines)
+        if len(matches) > room:
+            # What gives way first is the general: a box that can be clicked,
+            # when the links and buttons are listed themselves.
+            exact = [e for e in matches if e["kind"] != "clickable"][:room]
+            boxes = [e for e in matches if e["kind"] == "clickable"][: room - len(exact)]
+            kept = {e["ref"] for e in exact + boxes}
+            matches = [e for e in matches if e["ref"] in kept]
+        for e in matches:
+            lines.append(describe(e))
+            call.thread.known.add(e["ref"])
     answer: dict[str, Any] = {"status": "ok", "found": total}
     if lines:
         answer["elements"] = "\n".join(lines)
         if total > len(lines):
-            answer["note"] = f"{total - len(lines)} more match; a narrower query or a higher limit shows them."
+            answer["note"] = (
+                f"{total} match and {len(lines)} of them are listed here; "
+                "a narrower query or a higher limit shows the rest."
+            )
     else:
         answer["note"] = "Nothing on the page matches." + (
             " What is asked for may be text that cannot be clicked or stand in a picture." if query else ""

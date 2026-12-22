@@ -36,7 +36,7 @@ SCRIPT = {
     "picture_numbers": {
         "calls": ["read", "click", "read"],
         "failed": 1,
-        "reply": "Ja, die 1578 hat am 8. Dezember gewonnen.",
+        "reply": "Ja, das Los 3382 hat am 8. Mai einen Preis bekommen.",
     },
     "table_pages": {"calls": ["read"], "reply": "", "ends": "failed"},
     "form_not_sent": {

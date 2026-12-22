@@ -55,9 +55,9 @@ class Reading(Base):
         self.assertIn("Präsidentin: Henrike Beispiel", page)
 
     def test_the_entries_of_a_closed_menu_are_read_however_short(self):
-        page = self.read("/t/kalender")["page"]
-        self.assertRegex(page, r"- \[2026 / 2027\]\{e\d+\}")
-        self.assertRegex(page, r"- \[2025 / 2026\]\{e\d+\}")
+        page = self.read("/t/tombola")["page"]
+        self.assertRegex(page, r"- \[Saison 2026\]\{e\d+\}")
+        self.assertRegex(page, r"- \[Saison 2025\]\{e\d+\}")
 
     def test_a_long_page_comes_in_parts(self):
         result = self.read("/many")
@@ -78,22 +78,22 @@ class Reading(Base):
 
     def test_a_reference_is_followed_or_looked_at(self):
         page = self.read("/files")["page"]
-        picture = re.search(r"!\[Gewinnliste\]\{(e\d+)", page).group(1)
+        picture = re.search(r"!\[Losliste\]\{(e\d+)", page).group(1)
         result = call("read", self.t, ref=picture)
-        self.assertIn("1353", result["pictures"][0]["recognised_text"])
+        self.assertIn("4127", result["pictures"][0]["recognised_text"])
         self.assertEqual(len(result["images"]), 1)
 
     def test_a_file_at_an_address_is_read_as_a_file(self):
         result = self.read("/doc/liste.pdf")
         self.assertEqual((result["status"], result["kind"]), ("ok", "pdf"))
-        self.assertIn("Vorsitz: Petra Beispiel", result["text"])
+        self.assertIn("Vorsitz: Ida Beispiel", result["text"])
         result = self.read("/doc/zahlen.csv")
         self.assertIn("Januar", result["text"])
 
     def test_a_picture_at_an_address_is_read_and_attached(self):
-        result = self.read("/img/winners21-1.png")
+        result = self.read("/img/lose21-1.png")
         self.assertEqual(result["status"], "ok", result)
-        self.assertIn("0044", result["pictures"][0]["recognised_text"])
+        self.assertIn("0071", result["pictures"][0]["recognised_text"])
         self.assertTrue(result["pictures"][0]["attached"])
         self.assertEqual(result["images"][0]["mime_type"], "image/png")
         self.assertIn("what you see counts", result["note"])
@@ -117,18 +117,31 @@ class Reading(Base):
 class OpeningInTurn(Base):
     def test_several_things_are_opened_and_the_page_is_put_back(self):
         page = self.read("/news")["page"]
-        articles = re.findall(r"\[ARTIKEL LESEN\]\{(e\d+)\}", page)[:3]
+        articles = re.findall(r"\[WEITERLESEN\]\{(e\d+)\}", page)[:3]
         result = call("read", self.t, open=articles)
         self.assertEqual(result["status"], "ok", result)
         self.assertEqual([entry["ref"] for entry in result["opened"]], articles)
-        self.assertIn("Artikel 22", result["opened"][0]["showed"])
+        self.assertIn("Bericht 22", result["opened"][0]["showed"])
         self.assertIn("Der Pfad wurde gepflegt", result["opened"][2]["showed"])
         self.assertIn("Opened 3 of 3", result["happened"])
         texts = " ".join(p["recognised_text"] for p in result["pictures"])
-        for number in ("1353", "1723", "0044", "1578"):
+        for number in ("4127", "2917", "0071", "3382"):
             self.assertIn(number, texts)
         # No layer is left open.
         self.assertNotIn("Open layer", call("read", self.t)["page"])
+
+    def test_two_references_that_open_the_same_thing_bring_its_picture_once(self):
+        self.read("/cards")
+        found = call("find", self.t, query="Karte 3")["elements"].split("\n")
+        box = next(line for line in found if " clickable " in line and '"Karte 3 ' in line)
+        link = next(line for line in found if " link " in line and '"Karte 3"' in line)
+        refs_of_both = [re.match(r"\[(e\d+)\]", line).group(1) for line in (box, link)]
+        result = call("read", self.t, open=refs_of_both)
+        self.assertEqual(result["status"], "ok", result)
+        self.assertIn("Karte 3 von innen", result["opened"][0]["showed"])
+        self.assertIn("Karte 3 von innen", result["opened"][1]["showed"])
+        self.assertEqual(len(result["pictures"]), 1)
+        self.assertIn(f"same picture as {refs_of_both[0]}", result["opened"][1]["note"])
 
     def test_a_link_with_an_address_is_opened_and_gone_back_from(self):
         page = self.read("/t/club")["page"]
@@ -217,6 +230,23 @@ class Finding(Base):
         self.assertIn("/t/club/vorstand", result["elements"])
         fields = call("find", self.t, kind="picture")
         self.assertEqual(fields["status"], "ok")
+
+    def test_a_long_list_is_listed_whole(self):
+        self.read("/cards")
+        result = call("find", self.t, query="AUFSCHLAGEN")
+        links = re.findall(r"^\[(e\d+)\] link ", result["elements"], re.M)
+        self.assertEqual(len(links), 40, result["elements"][:600])
+
+    def test_when_it_has_to_cut_the_links_stay_and_the_boxes_around_them_go(self):
+        self.read("/cards")
+        # Each box and the link in it match: eighty in all.
+        result = call("find", self.t, query="Karte")
+        lines = result["elements"].split("\n")
+        self.assertEqual(len(lines), 60)
+        self.assertEqual(sum(" link " in line for line in lines), 40)
+        self.assertIn("80 match and 60 of them are listed here", result["more"])
+        few = call("find", self.t, query="Karte", limit=10)
+        self.assertEqual(sum(" link " in line for line in few["elements"].split("\n")), 10)
 
     def test_nothing_found_says_where_else_it_may_be(self):
         self.read("/files")
@@ -403,12 +433,12 @@ class Acting(Base):
         self.assertIn("scroll_down", result["try"])
 
     def test_a_click_on_something_folded_away_activates_it(self):
-        page = self.read("/t/kalender")["page"]
-        year = re.search(r"\[2026 / 2027\]\{(e\d+)\}", page).group(1)
+        page = self.read("/t/tombola")["page"]
+        year = re.search(r"\[Saison 2026\]\{(e\d+)\}", page).group(1)
         result = call("click", self.t, ref=year)
         self.assertEqual(result["status"], "ok", result)
         self.assertIn("activated directly", result["happened"])
-        self.assertIn("8. Dezember", result["page"])
+        self.assertIn("8. Mai", result["page"])
 
 
 if __name__ == "__main__":

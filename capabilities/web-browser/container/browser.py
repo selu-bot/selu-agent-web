@@ -27,6 +27,7 @@ from playwright.async_api import (
     async_playwright,
 )
 from playwright.async_api import Error as PlaywrightError
+from playwright.async_api import TimeoutError as PlaywrightTimeout
 
 import consent
 import pagejs
@@ -39,6 +40,12 @@ MAX_TABS = 6
 THREAD_IDLE_SECONDS = 45 * 60
 SAVE_EVERY_SECONDS = 3
 FRAME_TIMEOUT = 8
+# Once a page's document has arrived, its scripts should be running within
+# this time.  One that takes longer is hanging, not slow (see `Browser.go`).
+STALL_MS = 12_000
+LAST_TRY_MS = 20_000
+FRESH_STARTS = 2
+PAGE_TYPES = ("text/html", "application/xhtml+xml", "application/xml", "text/xml")
 CONSENT_FRAME = re.compile(r"consent|cookie|cmp|privacy|sp_message|gdpr|usercentrics|onetrust|didomi", re.IGNORECASE)
 REF = re.compile(r"^(?:(f\d+))?e\d+$")
 
@@ -747,8 +754,14 @@ class Browser:
         self._file = file
         if self._restored:
             return
-        self._restored = True
+        # Starting the browser marks it as not yet filled, so it comes first.
         await self.start()
+        self._restored = True
+        await self._restore(file)
+        if self._saver is None:
+            self._saver = asyncio.ensure_future(self._save_loop())
+
+    async def _restore(self, file: sessions.SessionFile) -> None:
         assert self.context is not None
         state = file.load()
         cookies = [c for c in state["cookies"] if isinstance(c, dict) and c.get("name") and c.get("domain")]
@@ -770,8 +783,60 @@ class Browser:
             if await self._restore_origin(origin, items):
                 restored += 1
         log.info("Remembered sessions: %d cookies, %d sites' storage", len(cookies), restored)
-        if self._saver is None:
-            self._saver = asyncio.ensure_future(self._save_loop())
+
+    async def restart(self) -> None:
+        """Close the browser and start it afresh, with what is remembered
+        put back.  The tabs of every conversation are gone after it."""
+        log.warning("Starting the browser afresh.")
+        if self._file is not None and self.context is not None:
+            try:
+                await asyncio.wait_for(self.save_now(), 5)
+            except Exception:
+                pass
+        await self._teardown()
+        await self.start()
+        if self._file is not None:
+            self._restored = True
+            await self._restore(self._file)
+
+    async def go(self, thread_id: str, url: str) -> tuple[Thread, Page, Any, str]:
+        """Open an address in the conversation's tab.  Returns the thread
+        and tab it is in, the site's response and how the loading went:
+        "" (as it should), "again" or "hung".
+
+        A page whose document has arrived and which then never gets as far
+        as running its scripts is hanging: one of its files never came to
+        an end.  Firefox keeps such a load for as long as it runs and joins
+        later loads of the same file to it, so neither waiting nor opening
+        the address again helps.  What helps is what a person does: close
+        the browser, start it afresh and open the page again.
+        """
+        for fresh_start in range(FRESH_STARTS + 1):
+            thread = await self.thread(thread_id)
+            page = thread.page()
+            assert page is not None
+            response = await page.goto(url, wait_until="commit")
+            kind = ""
+            if response is not None:
+                kind = (response.headers.get("content-type") or "").split(";")[0].strip().lower()
+            if kind and kind not in PAGE_TYPES and not kind.startswith("text/plain"):
+                # A file: there are no scripts to wait for.
+                return thread, page, response, ""
+            last = fresh_start == FRESH_STARTS
+            try:
+                await page.wait_for_load_state("domcontentloaded", timeout=LAST_TRY_MS if last else STALL_MS)
+            except PlaywrightTimeout:
+                if last:
+                    return thread, page, response, "hung"
+                log.warning("A page hangs while loading (its document came, its scripts did not run).")
+                await self.restart()
+                await asyncio.sleep(1)
+                continue
+            except PlaywrightError:
+                # The tab went elsewhere or closed meanwhile; what is there is looked at.
+                pass
+            return thread, page, response, "again" if fresh_start else ""
+        raise AssertionError("unreachable")
 
     async def _restore_origin(self, origin: str, items: list) -> bool:
         """Put a site's local storage back without asking the site for

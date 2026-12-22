@@ -28,7 +28,7 @@ import render
 import search as search_services
 import sessions
 import tools
-from browser import Stale, View
+from browser import PAGE_TYPES, Stale, View
 from tools import Call, as_int, failed
 
 PART_CHARS = 14_000
@@ -41,7 +41,6 @@ READ_TOP_CHARS = 3_000
 FILE_ENDINGS = re.compile(
     r"\.(pdf|png|jpe?g|gif|webp|bmp|tiff?|docx?|xlsx?|pptx?|csv|txt|ics|odt|ods|rtf|eml)$", re.IGNORECASE
 )
-PAGE_TYPES = ("text/html", "application/xhtml+xml", "application/xml", "text/xml")
 
 SEEN_NOTE = (
     "Each picture is attached for you to look at, if your model can see pictures. The recognised text beside it "
@@ -168,15 +167,18 @@ async def read(call: Call, args: dict) -> dict:
 async def open_page(call: Call, url: str, part: int, file_page: int) -> dict:
     happened: list[str] = []
     status: Optional[int] = None
+    how = ""
     try:
-        response = await call.page.goto(url, wait_until="domcontentloaded")
+        response, how = await call.go(url)
         if response is not None:
             status = response.status
             kind = (response.headers.get("content-type") or "").split(";")[0].strip().lower()
             if kind and kind not in PAGE_TYPES and not kind.startswith("text/plain"):
                 return await document(call, url, file_page)
+        if how == "again":
+            happened.append(tools.OPENED_AGAIN)
     except PlaywrightTimeout:
-        happened.append("The page did not finish loading in 30 seconds; this is what is there so far.")
+        happened.append("The site did not answer in 30 seconds; this is what is there so far.")
     except PlaywrightError as exc:
         text = str(exc)
         if "download" in text.lower():
@@ -207,6 +209,8 @@ async def open_page(call: Call, url: str, part: int, file_page: int) -> dict:
             answer["status"] = "failed"
         else:
             call.thread.wanted = url
+    if how == "hung" and answer.get("obstacle") in (None, "empty"):
+        answer.update({"status": "failed", "obstacle": "hung", "problem": tools.HUNG, "try": tools.HUNG_NEXT})
     if consent_note:
         happened.append(consent_note)
     happened.extend(call.messages())
@@ -340,6 +344,7 @@ async def open_each(call: Call, refs: list[str]) -> dict:
     limit = reader.max_bytes(call.config)
     opened: list[dict] = []
     pictures: list[dict] = []
+    attached: dict[str, str] = {}
     for ref in refs:
         before = await call.look()
         entry: dict[str, Any] = {"ref": ref}
@@ -410,6 +415,11 @@ async def open_each(call: Call, refs: list[str]) -> dict:
         for picture in new_pictures[:3]:
             if not picture.get("src"):
                 continue
+            if picture["src"] in attached:
+                # Two references that open the same thing: its picture is told once.
+                entry["note"] = f"It shows the same picture as {attached[picture['src']]}."
+                continue
+            attached[picture["src"]] = ref
             data, content_type, _ = await tools.fetch(call, picture["src"], limit)
             if data is None:
                 continue
@@ -791,7 +801,7 @@ async def find(call: Call, args: dict) -> dict:
             found_any = True
     if kind != "text":
         listing = await tools.find_elements(
-            call, {"query": query, "kind": "any" if kind == "any" else kind, "limit": args.get("limit") or 25}
+            call, {"query": query, "kind": "any" if kind == "any" else kind, "limit": args.get("limit") or 60}
         )
         if listing.get("elements"):
             answer["elements"] = listing["elements"]
