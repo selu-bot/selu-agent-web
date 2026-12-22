@@ -94,6 +94,9 @@ class Thread:
         self.downloads: list[Any] = []
         self.download: Optional[dict] = None
         self.messages: list[str] = []
+        self.shown_pictures: set[str] = set()
+        # The address that was asked for when a sign-in form came instead.
+        self.wanted: Optional[str] = None
 
     def page(self) -> Optional[Page]:
         self.tabs = [tab for tab in self.tabs if not tab.is_closed()]
@@ -564,6 +567,55 @@ class Browser:
             if inner["text"].strip() and layer_index is None:
                 view.text += f"\n\n--- Frame {frame_id} ({host}) ---\n" + inner["text"][:20000]
         return view
+
+    async def readable(self, thread: Thread, page: Page, view: View) -> dict:
+        """The whole page as text to read, frames included: `text`,
+        `pictures`, `stats`, `description`.  `view` is what `look` just
+        saw; its references are the ones used here."""
+        kinds = {e["ref"]: e["kind"] for e in view.elements}
+        # What lies on top is told first and by itself, not again in place.
+        skip = [layer["ref"] for layer in view.layers if layer.get("ref")]
+        empty = {"text": "", "pictures": [], "stats": {}, "description": "", "title": view.title, "url": view.url}
+        try:
+            main = await asyncio.wait_for(
+                page.main_frame.evaluate(
+                    pagejs.READ, {"start": thread.counter, "prefix": "", "kinds": kinds, "skip": skip}
+                ),
+                FRAME_TIMEOUT,
+            )
+        except Exception as exc:
+            log.warning("Could not read the page as text: %s", str(exc)[:200])
+            return empty
+        thread.counter = main["next"]
+        consent_frames = {layer.get("frame") for layer in view.layers if layer.get("consent")}
+        for frame, frame_id in list(thread.frame_ids.items()):
+            if frame.is_detached() or frame.page != page or frame_id in consent_frames:
+                continue
+            if not any(known["id"] == frame_id for known in view.frames):
+                continue
+            try:
+                inner = await asyncio.wait_for(
+                    frame.evaluate(
+                        pagejs.READ, {"start": thread.counter, "prefix": frame_id, "kinds": kinds, "skip": []}
+                    ),
+                    FRAME_TIMEOUT,
+                )
+            except Exception:
+                continue
+            thread.counter = inner["next"]
+            if not inner["text"].strip():
+                continue
+            host = urlparse(inner["url"]).hostname or inner["url"][:60]
+            main["text"] += (
+                f"\n\n--- Frame {frame_id} ({host}); its references begin with {frame_id} ---\n" + inner["text"]
+            )
+            for picture in inner["pictures"]:
+                picture["frame"] = frame_id
+            main["pictures"].extend(inner["pictures"])
+            for key in ("passwordFields", "fields", "links", "pictures", "tables", "hiddenParts"):
+                main["stats"][key] = main["stats"].get(key, 0) + inner["stats"].get(key, 0)
+            main["stats"]["captcha"] = main["stats"].get("captcha") or inner["stats"].get("captcha")
+        return main
 
     def frame_of(self, thread: Thread, page: Page, ref: str) -> Optional[Frame]:
         match = REF.match(ref or "")

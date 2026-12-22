@@ -68,6 +68,7 @@ class Call:
         self.thread_id = thread_id or "default"
         self.config = config
         self.shelf = shelf
+        self.args: dict = {}
         self.thread: Thread = None  # type: ignore[assignment]
         self.page: Page = None  # type: ignore[assignment]
 
@@ -114,7 +115,7 @@ async def target(call: Call, args: dict, view: View) -> tuple[Locator, str]:
     if ref is None and args.get("element_index") is not None:
         raise Problem(
             "Elements are no longer numbered. Each has a reference such as e12 that stays the same from call to call.",
-            "Pass ref with a reference from the newest listing (get_page_snapshot or find_elements).",
+            "Pass ref with a reference from the newest listing (read without arguments, or find).",
         )
     if ref:
         ref = str(ref).strip().strip("[]")
@@ -127,14 +128,14 @@ async def target(call: Call, args: dict, view: View) -> tuple[Locator, str]:
                     continue
                 try:
                     await call.browser.locate(call.thread, tab, ref)
-                    other = f" It belongs to tab {index + 1}; switch_tab goes there."
+                    other = f" It belongs to tab {index + 1}; browser action=switch_tab goes there."
                     break
                 except Stale:
                     pass
             raise Problem(
                 f"The reference {ref} is stale: its element is no longer on this page "
                 f"(the page changed, was reloaded, or is another one).{other}",
-                "Take a reference from the newest listing: get_page_snapshot, or find_elements with a word.",
+                "Take a reference from the newest listing: read without arguments, or find with a word.",
             ) from None
         known = next((e for e in view.elements if e["ref"] == ref), None)
         return locator, describe(known) if known else f"[{ref}]"
@@ -155,7 +156,7 @@ async def target(call: Call, args: dict, view: View) -> tuple[Locator, str]:
                 f"{len(matches)} elements are named {render.quote(str(text))}. None was chosen.",
                 "Pass the ref of the one that is meant.",
                 "\n".join(describe(e) for e in matches[:20])
-                + (f"\n… {len(matches) - 20} more (find_elements lists them)" if len(matches) > 20 else ""),
+                + (f"\n… {len(matches) - 20} more (find lists them)" if len(matches) > 20 else ""),
             )
         found: list[dict] = []
         for frame in call.page.frames:
@@ -182,7 +183,7 @@ async def target(call: Call, args: dict, view: View) -> tuple[Locator, str]:
             )
         raise Problem(
             f"Nothing on the page is named {render.quote(str(text))}.",
-            "find_elements with a shorter word lists what there is; the text may also be inside a picture.",
+            "find with a shorter word lists what there is; the text may also be inside a picture.",
         )
     selector = args.get("selector")
     if selector:
@@ -194,7 +195,7 @@ async def target(call: Call, args: dict, view: View) -> tuple[Locator, str]:
         if count == 0:
             raise Problem(
                 f"No element matches the selector {selector}.",
-                "find_elements lists what can be clicked, with references.",
+                "find lists what can be clicked, with references.",
             )
         return locator.first, f"the first of {count} elements matching {selector}" if count > 1 else str(selector)
     raise Problem("No element was named.", "Pass ref (from a listing), or text, or selector.")
@@ -227,12 +228,12 @@ def why_not(exc: Exception, view: View) -> tuple[str, str]:
         return (
             f"Something lies on top of it and takes the click: {cover}.",
             "Close or move what covers it (a banner, a menu, a layer), or scroll; "
-            "a link with an address can be opened with navigate instead.",
+            "a link with an address can be opened with read (url) instead.",
         )
     if "not visible" in text or "element is hidden" in text:
         return (
             "It is on the page but not visible (hidden, folded away or without size).",
-            "Open what it sits in first (a menu, a tab, a section), with click or hover.",
+            "Open what it sits in first (a menu, a tab, a section), with click, or browser action=hover.",
         )
     if "not enabled" in text or "disabled" in text:
         return (
@@ -248,7 +249,10 @@ def why_not(exc: Exception, view: View) -> tuple[str, str]:
         return "It keeps moving and could not be hit.", "wait a moment, then try again."
     if "not an <input>" in text or "not editable" in text or "Element is not a" in text:
         return "It cannot be typed into: it is not a field.", "Pass the ref of an input or textarea."
-    return f"It did not react within {ACTION_TIMEOUT_MS // 1000} seconds.", "Take a fresh look with get_page_snapshot."
+    return (
+        f"It did not react within {ACTION_TIMEOUT_MS // 1000} seconds.",
+        "Read the page again (read without arguments).",
+    )
 
 
 # ── Doing something and saying what came of it ───────────────────────────────
@@ -316,7 +320,7 @@ async def outcome(call: Call, before: View, tabs_before: int, did: str, focus_co
     if fresh:
         happened.append(
             f"{did}: it opened a new tab (tab {call.thread.active + 1} of {len(call.thread.tabs)}), which is shown now. "
-            "switch_tab goes back to the other."
+            "browser action=switch_tab goes back to the other."
         )
         answer["page"] = call.compact(after)
     elif page is not old_page:
@@ -343,7 +347,7 @@ async def outcome(call: Call, before: View, tabs_before: int, did: str, focus_co
         )
         answer["try"] = (
             "The element may do nothing, or need something else first. A link with an address can be opened "
-            "with navigate; find_elements shows what else is there."
+            "with read (url); find shows what else is there."
         )
         notes = render.notices(after)
         if notes:
@@ -358,7 +362,7 @@ async def outcome(call: Call, before: View, tabs_before: int, did: str, focus_co
             )
         else:
             happened.append(
-                f"It started a download ({download['filename']}{size}). read_document with download=true reads it, "
+                f"It started a download ({download['filename']}{size}). read with download=true reads it, "
                 "or hands it over as a file with as_file=true."
             )
     if consent_note:
@@ -396,7 +400,7 @@ async def navigate(call: Call, args: dict) -> dict:
             return {
                 "status": "ok",
                 "happened": f"This address is a file, not a page ({name}); the browser shows the page from before. "
-                f"read_document with url={url} reads what is in it, and with as_file=true hands it over.",
+                f"read with url={url} reads what is in it, and with as_file=true hands it over.",
             }
         if "NS_BINDING_ABORTED" in text:
             return failed(
@@ -485,7 +489,7 @@ async def find_on_page(call: Call, args: dict) -> dict:
         pictures = len(view.pictures)
         answer["note"] = "The page's text does not say this." + (
             f" The page has {pictures} picture{'s' if pictures != 1 else ''}: what stands in a picture is not text "
-            "(find_elements kind=picture lists them, read_document reads one)."
+            "(find with kind=picture lists them, look shows one)."
             if pictures
             else ""
         )
@@ -539,9 +543,7 @@ async def find_elements(call: Call, args: dict) -> dict:
             answer["note"] = f"{total - len(lines)} more match; a narrower query or a higher limit shows them."
     else:
         answer["note"] = "Nothing on the page matches." + (
-            " What is asked for may be text that cannot be clicked (find_on_page) or stand in a picture."
-            if query
-            else ""
+            " What is asked for may be text that cannot be clicked or stand in a picture." if query else ""
         )
     notes = render.notices(view)
     if notes:
@@ -568,7 +570,7 @@ async def hover(call: Call, args: dict) -> dict:
     answer = await act(call, args, do, "Moved the pointer onto")
     if answer["status"] == "no_change":
         answer["problem"] = answer["problem"].replace("no layer, no new tab", "no menu, no layer")
-        answer["try"] = "It may open on a click instead of on the pointer; find_elements shows what is there."
+        answer["try"] = "It may open on a click instead of on the pointer; find shows what is there."
     return answer
 
 
@@ -636,7 +638,7 @@ async def select_option(call: Call, args: dict) -> dict:
             f"The option {render.quote(str(label or value))} could not be chosen: the element is not a select "
             "with such an option."
         )
-        answer["try"] = "get_page_snapshot lists a select's options; a menu that is not a select is opened with click."
+        answer["try"] = "read shows a choice's options; a menu that is not a select is opened with click."
     if answer["status"] == "no_change":
         answer["status"] = "ok"
         answer["happened"] = (
@@ -718,14 +720,12 @@ async def scroll(call: Call, args: dict) -> dict:
             "top." if direction in ("up", "top") else "end."
         )
         answer["try"] = (
-            "The whole text is already readable with get_page_snapshot and find_on_page; scrolling only helps on pages that load more as they are scrolled."
+            "The whole text is already readable with read and find; scrolling only helps on pages that load more as they are scrolled."
         )
     elif after.signature() != before.signature():
         answer["page"] = call.changes(before, after)
     else:
-        answer["happened"] += (
-            " Nothing new was loaded: get_page_snapshot and find_on_page already reach the whole page."
-        )
+        answer["happened"] += " Nothing new was loaded: read and find already reach the whole page."
     if consent_note:
         answer["happened"] += " " + consent_note
     return answer
@@ -746,7 +746,7 @@ async def go_back(call: Call, args: dict) -> dict:
         return {
             "status": "no_change",
             "problem": "There is no page to go back to in this tab.",
-            "try": "A layer is closed with its button or Escape; another tab is reached with switch_tab.",
+            "try": "A layer is closed with its button or Escape; another tab is reached with browser action=switch_tab.",
         }
     after, consent_note = await call.tidy_up(after)
     answer = {"status": "ok", "happened": f"Went back to {after.url}", "page": call.compact(after)}
@@ -820,7 +820,7 @@ async def switch_tab(call: Call, args: dict) -> dict:
     if index is None:
         return failed(
             f"There is no such tab; this conversation has {len(call.thread.tabs)}.",
-            "list_tabs shows them; pass tab as a number.",
+            "browser action=tabs shows them; pass tab as a number.",
         )
     call.thread.active = index
     call.page = call.thread.tabs[index]
@@ -836,9 +836,11 @@ async def close_tab(call: Call, args: dict) -> dict:
     await call.open()
     index = _tab_index(call, args) if args.get("tab") is not None else call.thread.active
     if index is None:
-        return failed(f"There is no such tab; this conversation has {len(call.thread.tabs)}.", "list_tabs shows them.")
+        return failed(
+            f"There is no such tab; this conversation has {len(call.thread.tabs)}.", "browser action=tabs shows them."
+        )
     if len(call.thread.tabs) == 1:
-        return failed("This is the only tab; it stays open.", "navigate opens another address in it.")
+        return failed("This is the only tab; it stays open.", "read opens another address in it.")
     page = call.thread.tabs.pop(index)
     await call.browser.release(page)
     call.thread.active = min(
@@ -1026,7 +1028,7 @@ async def prepare_document(call: Call, args: dict) -> dict:
         except Stale:
             return failed(
                 f"The reference {ref} is stale: its element is no longer on this page.",
-                "find_elements kind=picture lists the pictures there are now.",
+                "find with kind=picture lists the pictures there are now.",
             )
         try:
             source = await locator.evaluate(_SOURCE)
@@ -1093,7 +1095,7 @@ def finish_document(call: Call, args: dict, got: dict) -> dict:
     if kind == "html":
         return failed(
             "This address is a web page, not a file or a picture.",
-            "Open it with navigate to read it.",
+            "Open it with read (url).",
         )
     page = as_int(args.get("page"), 1)
     content = reader.read(data, filename, content_type, page)
@@ -1178,7 +1180,7 @@ async def sign_in(call: Call, args: dict) -> dict:
             if frame is None or not found.get("password"):
                 return failed(
                     "The user name was entered, but the site then showed no field for the password.",
-                    "get_page_snapshot shows what the site asks for now (a code, another step).",
+                    "read shows what the site asks for now (a code, another step).",
                 )
         await by(found["password"]).fill(login.password, timeout=ACTION_TIMEOUT_MS)
         await by(found["password"]).press("Enter", timeout=ACTION_TIMEOUT_MS)
@@ -1264,7 +1266,7 @@ async def search_in_browser(call: Call, query: str, num_results: int) -> dict:
     ):
         return failed(
             "The search engine keeps automatic visitors out, and no search key is set for this skill.",
-            "Open a site you know directly with navigate. The person who looks after the Selu can set a search key in the skill's settings.",
+            "Open a site you know directly with read (url). The person who looks after the Selu can set a search key in the skill's settings.",
         )
     try:
         results = await call.page.evaluate(
@@ -1329,4 +1331,7 @@ BROWSER_TOOLS: dict[str, Callable[[Call, dict], Awaitable[dict]]] = {
     "load_state": load_state,
 }
 
-ALL_TOOLS = tuple(BROWSER_TOOLS) + ("read_document", "search")
+# Every name the container answers to: the tools of today (web.TOOLS, what
+# the manifest offers) and the detailed ones of before, which a
+# conversation begun with them may still call.
+ALL_TOOLS = tuple(BROWSER_TOOLS) + ("read_document", "search", "read", "look", "find", "browser")

@@ -6,54 +6,30 @@ agent:
 capabilities:
   web-browser:
     tools:
-      navigate:
-        display_name: "Webseite öffnen"
-        description: "Öffnet eine Adresse und liefert die Seite mit ihren anklickbaren Elementen."
-      get_page_snapshot:
-        display_name: "Aktuelle Seite lesen"
-        description: "Zeigt die aktuelle Seite: offenes Fenster zuerst, anklickbare Elemente, Bilder und Text, bei langen Seiten in Teilen."
-      find_on_page:
-        display_name: "Auf der Seite suchen"
-        description: "Sucht ein Wort oder Muster im ganzen Text der aktuellen Seite."
-      find_elements:
-        display_name: "Links und Schaltflächen finden"
-        description: "Listet die Links, Schaltflächen, Felder und Bilder der Seite auf, die zu einem Wort passen."
+      read:
+        display_name: "Seite oder Datei lesen"
+        description: "Öffnet eine Adresse und gibt die ganze Seite als Text zurück oder liest ein PDF, Bild oder Dokument; kann mehrere Links einer Seite nacheinander öffnen."
+      look:
+        display_name: "Bild oder Seite ansehen"
+        description: "Zeigt dem Selu ein Bild der Seite oder die Seite, wie das Fenster sie zeigt."
+      find:
+        display_name: "Auf der Seite finden"
+        description: "Sucht ein Wort oder Muster in der ganzen Seite und nennt passende Links, Schaltflächen, Felder und Bilder."
+      search:
+        display_name: "Im Web suchen"
+        description: "Sucht im Web und liest die ersten Treffer gleich mit."
       click:
         display_name: "Element anklicken"
-        description: "Klickt ein Element an und sagt, was sich geändert hat oder warum der Klick nicht ging."
-      hover:
-        display_name: "Auf Element zeigen"
-        description: "Bewegt den Mauszeiger über ein Element, um ein Menü oder einen Hinweis zu öffnen."
+        description: "Klickt ein Element an und sagt, was sich geändert hat oder warum der Klick scheiterte."
       fill:
-        display_name: "Feld ausfüllen"
-        description: "Schreibt Text in ein Feld."
-      select_option:
-        display_name: "Option wählen"
-        description: "Wählt eine Option in einer Auswahlliste."
+        display_name: "Felder ausfüllen"
+        description: "Setzt Werte in die Felder eines Formulars. Gesendet wird nichts."
       press_key:
         display_name: "Taste drücken"
-        description: "Drückt eine Taste, auf Wunsch in einem bestimmten Element."
-      scroll:
-        display_name: "Seite scrollen"
-        description: "Scrollt nach oben, nach unten oder zu einem Element."
-      go_back:
-        display_name: "Zurückgehen"
-        description: "Geht zur vorherigen Seite zurück."
-      wait:
-        display_name: "Auf Inhalt warten"
-        description: "Wartet, bis ein Text oder ein Element erscheint."
-      read_document:
-        display_name: "Bild oder Datei lesen"
-        description: "Liest den Text in einem Bild, PDF oder anderen Dokument der Seite."
-      list_tabs:
-        display_name: "Tabs auflisten"
-        description: "Listet die offenen Tabs dieser Unterhaltung auf."
-      switch_tab:
-        display_name: "Tab wechseln"
-        description: "Wechselt zu einem anderen offenen Tab."
-      close_tab:
-        display_name: "Tab schließen"
-        description: "Schließt einen Tab."
+        description: "Drückt eine Taste, in einem Element, wenn eines genannt ist."
+      browser:
+        display_name: "Im Browser bewegen"
+        description: "Geht zurück, scrollt, zeigt auf ein Menü, wartet auf einen Text oder wechselt Tabs."
       sign_in:
         display_name: "Anmelden"
         description: "Meldet sich auf der offenen Seite mit der Anmeldung an, die du für diese Seite gespeichert hast."
@@ -63,15 +39,6 @@ capabilities:
       execute_javascript:
         display_name: "JavaScript ausführen"
         description: "Führt ein Skript auf der aktuellen Seite aus, als letztes Mittel."
-      search:
-        display_name: "Websuche"
-        description: "Sucht im Web und gibt strukturierte Ergebnisse zurück."
-      save_state:
-        display_name: "Notiz speichern"
-        description: "Merkt sich einen Wert für eine lange Aufgabe dieser Unterhaltung."
-      load_state:
-        display_name: "Notizen laden"
-        description: "Gibt die in dieser Unterhaltung gespeicherten Notizen zurück."
     credentials:
       SERPAPI_API_KEY:
         label: "SerpAPI-Schlüssel"
@@ -91,6 +58,12 @@ capabilities:
       MAX_FILE_MB:
         label: "Größte lesbare Datei (MB)"
         description: "Größere Bilder und Dokumente werden nicht geholt. Leer lassen für 20; höchstens 35."
+      PICTURES:
+        label: "Bilder für den Selu"
+        description: "Leer lassen, damit der Selu Bilder von Seiten selbst ansehen kann, neben dem darin erkannten Text. off eintragen, um nur den erkannten Text weiterzugeben."
+      PAGE_READING:
+        label: "Seiten lesen"
+        description: "Leer lassen, damit der Skill einfache Seiten ohne den Browser liest, wo das schneller geht (Suchtreffer, Seiten, die der Browser nicht öffnen kann). browser eintragen, um jede Seite im Browser zu öffnen."
       SIGN_IN_1_SITE:
         label: "Anmeldung 1: Seite"
         description: "Die Seite, für die diese Anmeldung gilt, zum Beispiel example.com. Sie wird nur auf Seiten dieser Adresse eingetippt."

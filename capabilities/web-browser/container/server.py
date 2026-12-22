@@ -28,6 +28,7 @@ import capability_pb2_grpc
 import reader
 import sessions
 import tools
+import web
 from browser import Browser
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s", stream=sys.stdout)
@@ -49,6 +50,10 @@ PRIMARY_PARAM = {
     "find_on_page": "query",
     "find_elements": "query",
     "read_document": "url",
+    "read": "url",
+    "look": "url",
+    "find": "query",
+    "browser": "action",
 }
 
 
@@ -96,7 +101,12 @@ class Servicer(capability_pb2_grpc.CapabilityServicer):
     # ── one call ─────────────────────────────────────────────────────────
 
     async def _browser_call(
-        self, name: str, call: tools.Call, args: dict, access: Optional[sessions.StoreAccess]
+        self,
+        name: str,
+        call: tools.Call,
+        args: dict,
+        access: Optional[sessions.StoreAccess],
+        found: Optional[dict] = None,
     ) -> dict:
         """Calls that arrive together take their turn here, in the order
         they came."""
@@ -108,29 +118,28 @@ class Servicer(capability_pb2_grpc.CapabilityServicer):
             if name == "read_document":
                 return await tools.prepare_document(call, args)
             if name == "search":
-                return await tools.search_in_browser(
-                    call, str(args.get("query")), tools.as_int(args.get("num_results"), 10)
-                )
-            return await tools.BROWSER_TOOLS[name](call, args)
+                return await web.search(call, args, found)
+            handler = web.HANDLERS.get(name) or tools.BROWSER_TOOLS[name]
+            return await handler(call, args)
 
     def _dispatch(
         self, name: str, args: dict, config: dict, thread_id: str, access: Optional[sessions.StoreAccess]
     ) -> dict:
         call = tools.Call(self.browser, thread_id, config, self.shelf)
+        call.args = args
+        found = None
         if name == "search":
             if not str(args.get("query") or "").strip():
                 return tools.failed("Nothing to search for was given.", "Pass query.")
-            found = tools.search_by_api(args, config)
-            if found is not None:
-                return found
-            return self.loop.run(self._browser_call(name, call, args, access))
+            # A search service is asked from here: it needs no browser.
+            found = web.search_by_key(args, config)
+        result = self.loop.run(self._browser_call(name, call, args, access, found))
         if name == "read_document":
-            got = self.loop.run(self._browser_call(name, call, args, access))
-            if "data" not in got:
-                return got
+            if "data" not in result:
+                return result
             # The reading is a process of its own and does not hold the browser.
-            return tools.finish_document(call, args, got)
-        return self.loop.run(self._browser_call(name, call, args, access))
+            return tools.finish_document(call, args, result)
+        return web.finish(call, result)
 
     def Invoke(self, request, context):
         name = request.tool_name

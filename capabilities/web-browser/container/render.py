@@ -137,19 +137,17 @@ def layer_blocks(view: Any, known: Optional[set] = None) -> list[str]:
         text = tidy(layer.get("text") or "")
         if text:
             lines.append(
-                text
-                if len(text) <= LAYER_TEXT_CHARS
-                else text[:LAYER_TEXT_CHARS] + "\n… (find_on_page searches the rest)"
+                text if len(text) <= LAYER_TEXT_CHARS else text[:LAYER_TEXT_CHARS] + "\n… (find searches the rest)"
             )
         inside = [e for e in view.elements if e.get("layer") == index]
         if inside:
             lines.append("In this layer:")
             lines.extend(element_line(e) for e in inside[:LAYER_ELEMENTS])
             if len(inside) > LAYER_ELEMENTS:
-                lines.append(f"… {len(inside) - LAYER_ELEMENTS} more (find_elements lists them)")
+                lines.append(f"… {len(inside) - LAYER_ELEMENTS} more (find lists them)")
         pictures = [p for p in view.pictures if p.get("layer") == index]
         if pictures:
-            lines.append("Pictures in this layer (read_document reads the text in one):")
+            lines.append("Pictures in this layer (look shows one):")
             lines.extend(picture_line(p) for p in pictures[:LAYER_PICTURES])
         if known is not None:
             known.update(e["ref"] for e in inside[:LAYER_ELEMENTS])
@@ -161,7 +159,7 @@ def layer_blocks(view: Any, known: Optional[set] = None) -> list[str]:
 def header(view: Any, tab: int, tabs: int) -> list[str]:
     lines = [f"URL: {view.url}", f"Title: {view.title}"]
     if tabs > 1:
-        lines.append(f"Tab {tab} of {tabs} (list_tabs shows them)")
+        lines.append(f"Tab {tab} of {tabs} (browser action=tabs shows them)")
     for notice in notices(view):
         lines.append("! " + notice)
     return lines
@@ -200,15 +198,10 @@ def snapshot(
             out.extend(element_line(e) for e in chunk)
             known.update(e["ref"] for e in chunk)
             if first + len(chunk) < total:
-                out.append(
-                    f"… {total - first - len(chunk)} more: get_page_snapshot part={part + 1}, "
-                    "or find_elements with a word"
-                )
+                out.append(f"… {total - first - len(chunk)} more: read with part={part + 1}, or find with a word")
         loose = [p for p in view.pictures if "layer" not in p]
         if loose and part == 1:
-            out.append(
-                f"Pictures on the page: {len(loose)} (find_elements kind=picture lists them, read_document reads one)"
-            )
+            out.append(f"Pictures on the page: {len(loose)} (find with kind=picture lists them, look shows one)")
         if view.frames and part == 1:
             for frame in view.frames:
                 out.append(f"Frame {frame['id']}: {frame['url']} (its elements have refs starting with {frame['id']})")
@@ -222,7 +215,7 @@ def snapshot(
             out.append(title)
             out.append(parts[part - 1] or "(the page shows no text)")
             if part < len(parts):
-                out.append(f"… more text: get_page_snapshot part={part + 1}; find_on_page searches all of it")
+                out.append(f"… more text: read with part={part + 1}; find searches all of it")
     return "\n".join(out)
 
 
@@ -251,7 +244,7 @@ def changes(before: Any, after: Any, tab: int, tabs: int, known: set) -> str:
         text = "\n".join(fresh)
         out.extend(["", "=== New text on the page ==="])
         if len(text) > CHANGED_TEXT_CHARS:
-            out.append(text[:CHANGED_TEXT_CHARS] + "\n… more: get_page_snapshot or find_on_page")
+            out.append(text[:CHANGED_TEXT_CHARS] + "\n… more: read or find")
         else:
             out.append(text)
     old_refs = {e["ref"] for e in before.elements}
@@ -262,7 +255,7 @@ def changes(before: Any, after: Any, tab: int, tabs: int, known: set) -> str:
         out.extend(element_line(e) for e in added[:CHANGED_ELEMENTS])
         known.update(e["ref"] for e in added[:CHANGED_ELEMENTS])
         if len(added) > CHANGED_ELEMENTS:
-            out.append(f"… {len(added) - CHANGED_ELEMENTS} more: find_elements or get_page_snapshot")
+            out.append(f"… {len(added) - CHANGED_ELEMENTS} more: find or read")
     removed = len(old_refs - {e["ref"] for e in after.elements})
     if removed:
         out.append(

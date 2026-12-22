@@ -14,10 +14,13 @@ image="${WEB_TEST_IMAGE:-selu-cap-web-browser:test}"
 docker build -q -t "$image" "$root/capabilities/web-browser/container" >/dev/null
 
 if [ "$#" -eq 0 ]; then
-    checks='python -m ruff format --check --no-cache . && python -m ruff check --no-cache . &&'
+    checks='python -m ruff format --check --no-cache . /repo/tools && python -m ruff check --no-cache . /repo/tools &&'
+    # The real-model check tool, against its stand-in Selu.
+    selftest=' && python /repo/tools/web-check/selftest.py'
     set -- discover -s tests -t .
 else
     checks=''
+    selftest=''
 fi
 
 # The repository is mounted read-only; the generated gRPC stubs come from
@@ -29,4 +32,4 @@ docker run --rm \
     -e PYTHONDONTWRITEBYTECODE=1 \
     --entrypoint sh \
     "$image" \
-    -c "pip install -q --disable-pip-version-check --target /tmp/dev -r requirements-dev.txt && $checks"' python -m unittest "$@"' sh "$@"
+    -c "pip install -q --disable-pip-version-check --target /tmp/dev -r requirements-dev.txt && $checks"' python -m unittest "$@"'"$selftest" sh "$@"

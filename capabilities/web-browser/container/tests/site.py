@@ -14,6 +14,8 @@ from urllib.parse import parse_qs, urlparse
 from urllib.request import ProxyHandler as NoProxy
 from urllib.request import Request, build_opener
 
+from tests import tasks
+
 USER = "anna"
 PASSWORD = "geheim-4711-xy"
 PROXY_USER = "selu"
@@ -349,7 +351,11 @@ class Handler(BaseHTTPRequestHandler):
         self.server.seen.append(self.path)  # type: ignore[attr-defined]
         parsed = urlparse(self.path)
         path = parsed.path
-        if path == "/member":
+        task_page = tasks.answer(path, parsed.query, self._cookies())
+        if task_page is not None:
+            status, content_type, body, headers = task_page
+            self._send(status, content_type, body, headers)
+        elif path == "/member":
             if self._cookies().get("session") != "ok-" + USER:
                 self._send(302, "text/html", b"", {"Location": "/login"})
                 return
@@ -386,7 +392,11 @@ class Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length") or 0)
         form = parse_qs(self.rfile.read(length).decode("utf-8"))
         self.server.posted.append({k: v[0] for k, v in form.items()})  # type: ignore[attr-defined]
-        if (
+        task_page = tasks.posted(urlparse(self.path).path)
+        if task_page is not None:
+            status, content_type, body, headers = task_page
+            self._send(status, content_type, body, headers)
+        elif (
             self.path == "/login"
             and form.get("user", [""])[0] in (USER, USER + "@example.org")
             and form.get("password", [""])[0] == PASSWORD
@@ -408,8 +418,8 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class Site:
-    def __init__(self) -> None:
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    def __init__(self, host: str = "127.0.0.1", port: int = 0) -> None:
+        self.server = ThreadingHTTPServer((host, port), Handler)
         self.server.seen = []  # type: ignore[attr-defined]
         self.server.posted = []  # type: ignore[attr-defined]
         self.port = self.server.server_address[1]

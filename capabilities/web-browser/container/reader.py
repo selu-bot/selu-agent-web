@@ -44,11 +44,14 @@ def max_bytes(config: dict) -> int:
     return int(min(megabytes, HIGHEST_MAX_MB) * 1024 * 1024)
 
 
-def read(data: bytes, filename: str, content_type: str, page: int) -> dict:
+def read(data: bytes, filename: str, content_type: str, page: int, see: bool = False) -> dict:
     """The content of one file: `kind`, `text`, `note`, and `next_page` when
-    there is more."""
+    there is more.  With `see`, a picture also comes back as it is handed
+    to a model that can look at it (`picture`)."""
     request = (
-        json.dumps({"filename": filename, "content_type": content_type, "charset": None, "page": page}).encode("utf-8")
+        json.dumps(
+            {"filename": filename, "content_type": content_type, "charset": None, "page": page, "see": see}
+        ).encode("utf-8")
         + b"\n"
     )
     env = {

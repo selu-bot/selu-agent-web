@@ -1,0 +1,40 @@
+#!/bin/sh
+# Web check: asks a real Selu the questions of the task set.  See README.md.
+#
+#   tools/web-check/run --selftest        the check against a stand-in Selu (no real model)
+#   tools/web-check/run --list            the tasks
+#   tools/web-check/run --selu http://mini.local:3000 --user jan --yes
+set -eu
+here="$(cd "$(dirname "$0")" && pwd)"
+root="$(cd "$here/../.." && pwd)"
+case "${1:-}" in
+    --selftest) exec python3 "$here/selftest.py" ;;
+    --list) exec python3 "$here/check.py" "$@" ;;
+esac
+# The task pages draw their pictures with Pillow.  Where this machine's
+# Python has it, the check runs as it is; otherwise in the skill's own
+# test image (scripts/test.sh builds it), with the pages' port passed out.
+if python3 -c "import PIL" 2>/dev/null; then
+    exec python3 "$here/check.py" "$@"
+fi
+image="${WEB_TEST_IMAGE:-selu-cap-web-browser:test}"
+port="${WEB_CHECK_PORT:-8765}"
+address="$(python3 -c "
+import socket
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+try:
+    s.connect(('192.0.2.1', 9)); print(s.getsockname()[0])
+except OSError:
+    print('127.0.0.1')
+")"
+docker image inspect "$image" >/dev/null 2>&1 || docker build -q -t "$image" "$root/capabilities/web-browser/container" >/dev/null
+terminal=""
+[ -t 0 ] && terminal="-it"
+exec docker run --rm $terminal \
+    -p "$port:$port" \
+    -v "$root:/repo:ro" \
+    -e SELU_PASSWORD \
+    -e PYTHONDONTWRITEBYTECODE=1 \
+    --entrypoint python \
+    "$image" \
+    /repo/tools/web-check/check.py --port "$port" --pages "http://$address:$port" "$@"

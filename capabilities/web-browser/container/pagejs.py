@@ -315,17 +315,20 @@ COLLECT = r"""
 
   const pictures = [];
   const seen = new Set();
-  for (const p of pictureEls) {
+  // What an open layer shows comes first: on a page with many pictures
+  // those of the window that just opened must not fall off the end.
+  for (const p of pictureEls) p.layer = layerEls.findIndex((l) => inside(p.el, l.el));
+  const ordered = pictureEls.filter((p) => p.layer >= 0).concat(pictureEls.filter((p) => p.layer < 0));
+  for (const p of ordered) {
     const key = p.src || p.how + ':' + Math.round(p.rect.left) + ',' + Math.round(p.rect.top);
     if (seen.has(key)) continue;
     seen.add(key);
-    if (pictures.length >= 60) break;
+    if (pictures.length >= 120) break;
     const pic = { ref: refOf(p.el), how: p.how, width: Math.round(p.rect.width), height: Math.round(p.rect.height) };
     if (p.src && !p.src.startsWith('data:')) pic.src = p.src;
     const alt = norm(p.el.getAttribute('alt') || p.el.getAttribute('title') || p.el.getAttribute('aria-label') || '');
     if (alt) pic.alt = cut(alt, 80);
-    const layer = layerEls.findIndex((l) => inside(p.el, l.el));
-    if (layer >= 0) pic.layer = layer;
+    if (p.layer >= 0) pic.layer = p.layer;
     pictures.push(pic);
   }
 
@@ -526,3 +529,359 @@ SIGN_IN_FIELDS = r"""
 """
 
 LOCAL_STORAGE = "() => { try { return Object.entries(localStorage); } catch (e) { return []; } }"
+
+# The page as a person would read it top to bottom, in one string: headings,
+# paragraphs, lists, tables, links with their addresses, and in place the
+# things that can be clicked or filled (with their references) and the
+# pictures.  Parts that are in the page but folded away (a closed layer, an
+# accordion, a tab that is not chosen, "read more") are read as well and
+# marked.  `opts`: { start, prefix, kinds: {ref: kind}, skip: [refs] }.
+# Returns { next, text, pictures, stats }.
+READ = r"""
+(opts) => {
+  const ATTR = 'data-selu-ref';
+  let counter = opts.start;
+  const prefix = opts.prefix || '';
+  const kinds = opts.kinds || {};
+  const skip = new Set(opts.skip || []);
+  const norm = (s) => (s || '').replace(/\s+/g, ' ').trim();
+  const cut = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
+  const q = (s) => '"' + cut(norm(s), 80).replace(/"/g, "'") + '"';
+  const SKIP = new Set(['script', 'style', 'noscript', 'template', 'head', 'meta', 'link', 'iframe', 'frame', 'object',
+    'embed', 'audio', 'video', 'source', 'track', 'datalist', 'option', 'optgroup', 'map', 'area', 'title']);
+  const BLOCK = new Set(['p', 'div', 'section', 'article', 'main', 'aside', 'header', 'footer', 'nav', 'ul', 'ol', 'li',
+    'dl', 'dt', 'dd', 'table', 'thead', 'tbody', 'tfoot', 'tr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote',
+    'pre', 'form', 'fieldset', 'figure', 'figcaption', 'details', 'summary', 'address', 'legend', 'dialog', 'hr']);
+  const refOf = (el) => {
+    let r = el.getAttribute(ATTR);
+    if (!r || !r.startsWith(prefix + 'e')) {
+      r = prefix + 'e' + counter++;
+      el.setAttribute(ATTR, r);
+    }
+    return r;
+  };
+  const bodyText = norm(document.body ? document.body.innerText : '');
+  const CLICKS = 'a, button, [role=menuitem], [role=tab], [role=button], [role=option], [role=link], [onclick]';
+  let shownLinks = null;
+  const linkKey = (a) => norm(a.textContent).toLowerCase() + '|' + (a.getAttribute('href') || '');
+  const repeatsShownLinks = (el) => {
+    const links = Array.from(el.querySelectorAll('a[href]'));
+    if (links.length < 2 || el.querySelector('button, [onclick], a:not([href])')) return false;
+    if (!shownLinks) {
+      shownLinks = new Set();
+      for (const a of document.querySelectorAll('a[href]')) if (a.getClientRects().length) shownLinks.add(linkKey(a));
+    }
+    return links.every((a) => shownLinks.has(linkKey(a)));
+  };
+  const pictures = [];
+  const seenPictures = new Set();
+  const stats = { hiddenParts: 0, hiddenChars: 0, links: 0, fields: 0, passwordFields: 0, pictures: 0, tables: 0 };
+  let budget = 400000;
+
+  // A buffer of lines; `cur` is the line being written.
+  const buffer = () => ({ lines: [], cur: '' });
+  const flush = (b) => {
+    const line = b.cur.replace(/\s+/g, ' ').trim();
+    if (line && line !== '-' && !/^#+$/.test(line)) b.lines.push(line);
+    b.cur = '';
+  };
+  const put = (b, s) => {
+    if (!s) return;
+    if (budget <= 0) return;
+    budget -= s.length;
+    b.cur += s;
+  };
+  const inlineOf = (el, ctx) => {
+    const b = buffer();
+    for (const c of el.childNodes) walk(c, b, Object.assign({}, ctx, { inline: true }));
+    flush(b);
+    return b.lines.join(' ');
+  };
+  const hiddenNow = (el, cs) => {
+    if (cs.display === 'none' || cs.visibility === 'hidden' || cs.visibility === 'collapse') return true;
+    if (el.hidden) return true;
+    return false;
+  };
+  const sameOrigin = (href) => {
+    try {
+      const u = new URL(href, document.baseURI);
+      if (u.origin === location.origin) return u.pathname + u.search + u.hash;
+      return u.href;
+    } catch (e) {
+      return href;
+    }
+  };
+  const picture = (el, how, src, rect, hidden) => {
+    let w = Math.round(rect.width), h = Math.round(rect.height);
+    if (how === 'image' && (hidden || w < 2)) {
+      w = el.naturalWidth || parseInt(el.getAttribute('width') || '0', 10) || 0;
+      h = el.naturalHeight || parseInt(el.getAttribute('height') || '0', 10) || 0;
+      if (!w && !h && src) { w = 0; h = 0; }
+      else if (w < 100 || h < 60) return '';
+    } else if (w < 100 || h < 60) return '';
+    const key = src || how + ':' + Math.round(rect.left) + ',' + Math.round(rect.top);
+    const alt = norm(el.getAttribute('alt') || el.getAttribute('title') || el.getAttribute('aria-label') || '');
+    if (seenPictures.has(key)) return '';
+    seenPictures.add(key);
+    if (pictures.length >= 120) return '';
+    const ref = refOf(el);
+    const pic = { ref, how, width: w, height: h };
+    if (src && !src.startsWith('data:')) pic.src = src;
+    if (alt) pic.alt = cut(alt, 80);
+    if (hidden) pic.hidden = true;
+    pictures.push(pic);
+    stats.pictures++;
+    return '![' + (alt ? cut(alt, 80) : how === 'image' ? 'picture' : how) + ']{' + ref + (w ? ' ' + w + 'x' + h : '') + '}';
+  };
+  const fieldLabel = (el) => {
+    let t = '';
+    if (el.labels && el.labels.length) {
+      // A label that wraps its field: its words, not the field's options.
+      const copy = el.labels[0].cloneNode(true);
+      for (const inner of copy.querySelectorAll('select, textarea, input, button')) inner.remove();
+      t = norm(copy.textContent);
+    }
+    if (!t) t = norm(el.getAttribute('aria-label') || el.getAttribute('title') || '');
+    const by = el.getAttribute('aria-labelledby');
+    if (!t && by) t = norm(by.split(/\s+/).map((i) => (document.getElementById(i) || {}).textContent || '').join(' '));
+    if (!t) t = norm(el.getAttribute('placeholder') || el.getAttribute('name') || '');
+    return t;
+  };
+  const field = (el, tag) => {
+    const type = (el.getAttribute('type') || (tag === 'input' ? 'text' : '')).toLowerCase();
+    if (type === 'hidden') return '';
+    const ref = refOf(el);
+    const label = fieldLabel(el);
+    stats.fields++;
+    if (tag === 'input' && ['button', 'submit', 'reset', 'image'].includes(type)) {
+      return '{' + ref + ' button ' + q(el.value || el.getAttribute('alt') || label || type) + '}';
+    }
+    if (type === 'password') {
+      stats.passwordFields++;
+      return '{' + ref + ' password field' + (label ? ' ' + q(label) : '') + '}';
+    }
+    if (type === 'checkbox' || type === 'radio') {
+      return '{' + ref + ' ' + type + (label ? ' ' + q(label) : '') + (el.checked ? ' checked' : '') + '}';
+    }
+    if (tag === 'select') {
+      const os = Array.from(el.options);
+      const chosen = os.filter((o) => o.selected).map((o) => norm(o.text)).join(', ');
+      const shown = os.slice(0, 12).map((o) => cut(norm(o.text), 40)).join(', ');
+      return '{' + ref + ' choice' + (label ? ' ' + q(label) : '') + ' = ' + q(chosen) + ' of [' + shown + (os.length > 12 ? ', +' + (os.length - 12) + ' more' : '') + ']}';
+    }
+    const v = el.value !== undefined ? String(el.value) : '';
+    return '{' + ref + ' ' + (tag === 'textarea' ? 'text field' : 'field ' + type) + (label ? ' ' + q(label) : '') + (v ? ' = ' + q(v) : '') + '}';
+  };
+
+  function walk(node, b, ctx) {
+    if (budget <= 0) return;
+    if (node.nodeType === 3) {
+      const t = ctx.pre ? node.textContent : node.textContent.replace(/\s+/g, ' ');
+      if (t.trim() || (t && b.cur && !b.cur.endsWith(' '))) put(b, t);
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    const el = node;
+    const tag = el.localName;
+    if (SKIP.has(tag)) return;
+    const own = el.getAttribute(ATTR);
+    if (own && skip.has(own)) return;
+    const cs = getComputedStyle(el);
+    let hidden = ctx.hidden;
+    if (!hidden && hiddenNow(el, cs)) {
+      // Folded away, but in the page: read it, unless it only repeats what
+      // is shown (a second menu for phones) or says next to nothing.
+      const text = norm(el.textContent);
+      // The entries of a closed menu are short and are what leads on (a
+      // year to choose, "older entries"): always read.
+      const linked = el.querySelector && (el.matches(CLICKS) || el.querySelector(CLICKS));
+      if (text.length < 25 && !linked) return;
+      if (text.length < 2) return;
+      if (text.length >= 25 && bodyText.includes(text.slice(0, 160))) return;
+      // A second copy of a menu that is shown (the one for phones): every
+      // link in it is on the page already.
+      if (linked && repeatsShownLinks(el)) return;
+      if (stats.hiddenChars > 60000) return;
+      if (/^(input|select|textarea|button)$/.test(tag)) return;
+      stats.hiddenParts++;
+      stats.hiddenChars += text.length;
+      if (ctx.inline) {
+        put(b, ' (hidden: ');
+        for (const c of el.childNodes) walk(c, b, Object.assign({}, ctx, { hidden: true }));
+        put(b, ') ');
+        return;
+      }
+      flush(b);
+      b.lines.push('(folded away on the page until it is opened:)');
+      for (const c of el.childNodes) walk(c, b, Object.assign({}, ctx, { hidden: true }));
+      flush(b);
+      b.lines.push('(end of the folded part)');
+      return;
+    }
+    const rect = el.getBoundingClientRect();
+    if (tag === 'img') {
+      const src = el.currentSrc || el.src || '';
+      const mark = picture(el, 'image', src, rect, hidden);
+      if (mark) put(b, ' ' + mark + ' ');
+      else {
+        const alt = norm(el.getAttribute('alt') || '');
+        if (alt && ctx.inLink) put(b, alt);
+      }
+      return;
+    }
+    if (tag === 'canvas') {
+      const mark = hidden ? '' : picture(el, 'canvas', '', rect, false);
+      if (mark) put(b, ' ' + mark + ' ');
+      return;
+    }
+    if (tag === 'svg') {
+      if (!hidden && rect.width >= 200 && rect.height >= 120) {
+        const mark = picture(el, 'drawing', '', rect, false);
+        if (mark) put(b, ' ' + mark + ' ');
+      } else if (ctx.inLink) {
+        const t = el.querySelector('title');
+        if (t) put(b, norm(t.textContent));
+      }
+      return;
+    }
+    if (tag === 'br') {
+      if (ctx.inline) put(b, ' ');
+      else flush(b);
+      return;
+    }
+    if (tag === 'hr') {
+      flush(b);
+      b.lines.push('---');
+      return;
+    }
+    if (tag === 'input' || tag === 'select' || tag === 'textarea') {
+      const mark = field(el, tag);
+      if (mark) put(b, ' ' + mark + ' ');
+      return;
+    }
+    const bg = /url\((["']?)(.*?)\1\)/.exec(cs.backgroundImage || '');
+    if (bg && bg[2] && !bg[2].startsWith('data:image/svg') && !hidden && rect.width >= 120 && rect.height >= 80) {
+      let src = bg[2];
+      try { src = new URL(bg[2], document.baseURI).href; } catch (e) {}
+      const mark = picture(el, 'background', src, rect, false);
+      if (mark) {
+        if (!ctx.inline) flush(b);
+        put(b, mark + ' ');
+        if (!ctx.inline && !norm(el.textContent)) flush(b);
+      }
+    }
+    const kind = own ? kinds[own] : null;
+    const role = (el.getAttribute('role') || '').toLowerCase();
+    if (tag === 'a') {
+      const href = el.getAttribute('href');
+      let label = inlineOf(el, Object.assign({}, ctx, { inLink: true }));
+      if (!label) label = norm(el.getAttribute('aria-label') || el.getAttribute('title') || '');
+      if (!label) return;
+      stats.links++;
+      const real = href && !/^\s*(javascript:|#\s*$)/i.test(href);
+      if (real) put(b, ' [' + label + '](' + cut(sameOrigin(href), 160) + ') ');
+      else put(b, ' [' + label + ']{' + refOf(el) + '} ');
+      return;
+    }
+    if (tag === 'button' || role === 'button' || tag === 'summary' || (kind && kind !== 'link' && kind !== 'input' && kind !== 'textarea' && kind !== 'select')) {
+      const text = norm(el.textContent);
+      const holds = el.querySelector && el.querySelector('a[href],button,input,select,textarea,[' + ATTR + ']');
+      const leaf = tag === 'button' || tag === 'summary' || role === 'button' || (text.length <= 100 && !holds);
+      if (leaf) {
+        let label = inlineOf(el, Object.assign({}, ctx, { inLink: true }));
+        if (!label) label = norm(el.getAttribute('aria-label') || el.getAttribute('title') || '');
+        if (!label) {
+          const hint = (typeof el.className === 'string' ? el.className : '') + ' ' + (el.id || '');
+          if (/clos|schlie|dismiss/i.test(hint)) label = 'close';
+          else if (/menu|burger|nav-?toggle/i.test(hint)) label = 'menu';
+          else if (/search|such/i.test(hint)) label = 'search';
+          else if (/next|weiter|forward/i.test(hint)) label = 'next';
+          else if (/prev|zur(ü|ue)ck|back/i.test(hint)) label = 'previous';
+        }
+        if (!label) return;
+        const block = !ctx.inline && (BLOCK.has(tag) || (cs.display !== 'inline' && cs.display !== 'inline-block' && cs.display !== 'contents' && cs.display !== 'none'));
+        if (block && tag !== 'button') flush(b);
+        const word = tag === 'summary' ? 'section' : role === 'tab' || kind === 'tab' ? 'tab' : 'button';
+        put(b, ' {' + refOf(el) + ' ' + word + ' ' + q(label) + (el.getAttribute('aria-expanded') === 'true' || el.getAttribute('aria-selected') === 'true' ? ' open' : '') + '} ');
+        if (block && tag !== 'button') flush(b);
+        return;
+      }
+    }
+    if (tag === 'table' && !ctx.inline) {
+      flush(b);
+      stats.tables++;
+      const rows = el.querySelectorAll('tr');
+      let n = 0;
+      for (const row of rows) {
+        if (row.closest('table') !== el) continue;
+        const cells = Array.from(row.children).filter((c) => c.localName === 'td' || c.localName === 'th');
+        const texts = cells.map((c) => inlineOf(c, ctx).replace(/\|/g, '/'));
+        if (!texts.some((t) => t)) continue;
+        b.lines.push('| ' + texts.join(' | ') + ' |');
+        if (++n >= 400) { b.lines.push('| … more rows |'); break; }
+      }
+      return;
+    }
+    const heading = /^h[1-6]$/.test(tag) ? parseInt(tag[1], 10) : role === 'heading' ? parseInt(el.getAttribute('aria-level') || '2', 10) : 0;
+    const display = cs.display;
+    const block = BLOCK.has(tag) || (display !== 'none' && !display.startsWith('inline') && display !== 'contents');
+    if (ctx.inline) {
+      if (block && b.cur && !b.cur.endsWith(' ')) put(b, ' ');
+      for (const c of el.childNodes) walk(c, b, ctx);
+      if (el.shadowRoot) for (const c of el.shadowRoot.childNodes) walk(c, b, ctx);
+      if (block && b.cur && !b.cur.endsWith(' ')) put(b, ' ');
+      return;
+    }
+    if (block) flush(b);
+    if (heading) b.cur = '#'.repeat(Math.min(6, Math.max(1, heading))) + ' ';
+    else if (tag === 'li') b.cur = '- ';
+    else if (tag === 'dt') b.cur = '';
+    const inner = Object.assign({}, ctx, { hidden, pre: ctx.pre || tag === 'pre' });
+    if (tag === 'details' && !el.open) {
+      for (const c of el.childNodes) {
+        if (c.nodeType === 1 && c.localName === 'summary') walk(c, b, inner);
+      }
+      flush(b);
+      const rest = Array.from(el.childNodes).filter((c) => !(c.nodeType === 1 && c.localName === 'summary'));
+      if (norm(rest.map((c) => c.textContent).join(' ')).length >= 4) {
+        stats.hiddenParts++;
+        b.lines.push('(folded away on the page until it is opened:)');
+        for (const c of rest) walk(c, b, Object.assign({}, inner, { hidden: true }));
+        flush(b);
+        b.lines.push('(end of the folded part)');
+      }
+      return;
+    }
+    for (const c of el.childNodes) walk(c, b, inner);
+    if (el.shadowRoot) for (const c of el.shadowRoot.childNodes) walk(c, b, inner);
+    if (kind === 'clickable' || (kind && !['link', 'input', 'textarea', 'select'].includes(kind) && tag !== 'button')) {
+      const holds = el.querySelector('a,button,[' + ATTR + ']');
+      if (!holds || !Array.from(el.querySelectorAll('[' + ATTR + ']')).some((x) => kinds[x.getAttribute(ATTR)])) put(b, ' {' + own + ' click} ');
+    }
+    if (block) flush(b);
+  }
+
+  const out = buffer();
+  if (document.body) walk(document.body, out, { hidden: false, inline: false, inLink: false, pre: false });
+  flush(out);
+  const captcha = !!document.querySelector('iframe[src*="recaptcha"],iframe[src*="hcaptcha"],iframe[src*="challenges.cloudflare"],iframe[src*="captcha"],.g-recaptcha,.h-captcha,#challenge-form,#cf-challenge-running,[class*="cf-turnstile"]');
+  stats.captcha = captcha;
+  stats.shownChars = bodyText.length;
+  stats.scripts = document.scripts.length;
+  stats.forms = document.forms.length;
+  stats.truncated = budget <= 0;
+  const meta = (n) => {
+    const m = document.querySelector('meta[name="' + n + '"],meta[property="' + n + '"]');
+    return m ? norm(m.getAttribute('content') || '') : '';
+  };
+  return {
+    next: counter,
+    url: location.href,
+    title: document.title || '',
+    description: cut(meta('description') || meta('og:description'), 300),
+    text: out.lines.join('\n'),
+    pictures,
+    stats,
+  };
+}
+"""

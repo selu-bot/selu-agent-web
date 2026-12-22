@@ -6,54 +6,30 @@ agent:
 capabilities:
   web-browser:
     tools:
-      navigate:
-        display_name: "Open website"
-        description: "Opens an address and returns the page with its clickable elements."
-      get_page_snapshot:
-        display_name: "Read current page"
-        description: "Shows the current page: open layer first, clickable elements, pictures and text, in parts for long pages."
-      find_on_page:
+      read:
+        display_name: "Read page or file"
+        description: "Opens an address and returns the whole page as text, or reads a PDF, picture or document; can open several links of a page in turn."
+      look:
+        display_name: "Look at picture or page"
+        description: "Shows the Selu a picture of the page, or the page as the window shows it."
+      find:
         display_name: "Find on page"
-        description: "Looks for a word or pattern in the whole text of the current page."
-      find_elements:
-        display_name: "Find links and buttons"
-        description: "Lists the links, buttons, fields and pictures of the page that match a word."
+        description: "Looks for a word or pattern in the whole page and lists matching links, buttons, fields and pictures."
+      search:
+        display_name: "Search the web"
+        description: "Searches the web and reads the first results along."
       click:
         display_name: "Click element"
         description: "Clicks an element and says what changed, or why the click failed."
-      hover:
-        display_name: "Point at element"
-        description: "Moves the pointer over an element to open a menu or hint."
       fill:
-        display_name: "Fill field"
-        description: "Types text into a field."
-      select_option:
-        display_name: "Select option"
-        description: "Chooses an option of a dropdown."
+        display_name: "Fill fields"
+        description: "Puts values into fields of a form. Nothing is sent."
       press_key:
         display_name: "Press key"
         description: "Presses a key, in an element if one is named."
-      scroll:
-        display_name: "Scroll page"
-        description: "Scrolls up, down or to an element."
-      go_back:
-        display_name: "Go back"
-        description: "Goes back to the previous page."
-      wait:
-        display_name: "Wait for content"
-        description: "Waits until a text or an element shows up."
-      read_document:
-        display_name: "Read picture or file"
-        description: "Reads the text in a picture, PDF or other document from the page."
-      list_tabs:
-        display_name: "List tabs"
-        description: "Lists the open tabs of this conversation."
-      switch_tab:
-        display_name: "Switch tab"
-        description: "Goes to another open tab."
-      close_tab:
-        display_name: "Close tab"
-        description: "Closes a tab."
+      browser:
+        display_name: "Move in the browser"
+        description: "Goes back, scrolls, points at a menu, waits for a text, or changes tabs."
       sign_in:
         display_name: "Sign in"
         description: "Signs in on the open page with the sign-in you saved for this site."
@@ -63,15 +39,6 @@ capabilities:
       execute_javascript:
         display_name: "Execute JavaScript"
         description: "Runs a script on the current page, as a last resort."
-      search:
-        display_name: "Search web"
-        description: "Searches the web and returns structured results."
-      save_state:
-        display_name: "Save a note"
-        description: "Notes a value for a long task of this conversation."
-      load_state:
-        display_name: "Load notes"
-        description: "Returns the notes saved in this conversation."
     credentials:
       SERPAPI_API_KEY:
         label: "SerpAPI key"
@@ -91,6 +58,12 @@ capabilities:
       MAX_FILE_MB:
         label: "Largest file to read (MB)"
         description: "Pictures and documents larger than this are not fetched. Leave empty for 20; at most 35."
+      PICTURES:
+        label: "Pictures for the Selu"
+        description: "Leave empty to hand pictures from pages to the Selu so it can look at them itself, beside the text recognised in them. Enter off to pass on the recognised text only."
+      PAGE_READING:
+        label: "Reading pages"
+        description: "Leave empty to let the skill read simple pages without the browser where that is quicker (search results, pages the browser cannot open). Enter browser to open every page in the browser."
       SIGN_IN_1_SITE:
         label: "Sign-in 1: site"
         description: "The site this sign-in is for, for example example.com. It is typed only into pages of this site."

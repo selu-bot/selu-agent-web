@@ -11,6 +11,7 @@ attachments.py, which is the same file as in the mail skills and is not
 changed for this.
 """
 
+import base64
 import io
 import json
 import logging
@@ -63,6 +64,56 @@ def enlarged(data: bytes) -> bytes:
         return data
 
 
+# What a picture may weigh when it is handed to the model: the longer side
+# in points (more is scaled down by the model's service anyway), and bytes.
+SEE_SIDE = 1568
+SEE_BYTES = 700_000
+
+
+def for_the_model(data: bytes) -> dict | None:
+    """The picture as it is handed to a model that can see: on white, no
+    larger than a model takes in, PNG when small and JPEG otherwise.
+    `media_type`, `data` (base64), `width`, `height`; None when it cannot
+    be opened."""
+    try:
+        from PIL import Image
+
+        with Image.open(io.BytesIO(data)) as opened:
+            width, height = opened.size
+            if width * height > 40_000_000 or min(width, height) < 4:
+                return None
+            opened.seek(0)
+            see_through = opened.mode in ("RGBA", "LA", "PA") or "transparency" in opened.info
+            picture = opened.convert("RGBA") if see_through else opened.convert("RGB")
+        if see_through:
+            flat = Image.new("RGB", picture.size, "white")
+            flat.paste(picture, mask=picture.split()[-1])
+            picture = flat
+        longer = max(width, height)
+        if longer > SEE_SIDE:
+            scale = SEE_SIDE / longer
+            picture = picture.resize((max(1, round(width * scale)), max(1, round(height * scale))), Image.LANCZOS)
+        out = io.BytesIO()
+        picture.save(out, "PNG", optimize=True)
+        media_type = "image/png"
+        if out.tell() > SEE_BYTES:
+            for quality in (85, 70, 55):
+                out = io.BytesIO()
+                picture.save(out, "JPEG", quality=quality)
+                media_type = "image/jpeg"
+                if out.tell() <= SEE_BYTES:
+                    break
+        return {
+            "media_type": media_type,
+            "data": base64.b64encode(out.getvalue()).decode("ascii"),
+            "width": picture.width,
+            "height": picture.height,
+        }
+    except Exception as exc:
+        log.warning("a picture could not be prepared for the model: %s", type(exc).__name__)
+        return None
+
+
 def word_by_word(image: bytes) -> str:
     """The picture read as scattered words (tesseract --psm 11) instead of
     as lines: finds what stands alone, a number in a wide table or a word
@@ -92,7 +143,7 @@ def looks_like_text(text: str) -> bool:
     return len(good) >= 2 and len(good) * 10 >= len(tokens) * 3
 
 
-NO_TEXT = "This is a picture, and a picture cannot be shown to you. No text was recognised in it."
+NO_TEXT = "No text was recognised in this picture."
 
 
 def with_second_reading(answer: dict, image: bytes) -> dict:
@@ -116,8 +167,7 @@ def with_second_reading(answer: dict, image: bytes) -> dict:
         answer["text"] = scattered
         answer["readable"] = True
         answer["note"] = (
-            "This is a picture, and a picture cannot be shown to you. Only single words were recognised in it, "
-            "in no sure order, and they may contain mistakes; what else the picture shows is not known."
+            "Only single words were recognised in this picture, in no sure order, and they may contain mistakes."
         )
         return answer
     had = set(NUMBER.findall(text))
@@ -138,6 +188,7 @@ def main() -> None:
     filename = str(request.get("filename") or "")
     content_type = str(request.get("content_type") or "")
     is_picture = attachments.kind_of(filename, content_type, data) == "image"
+    seen = for_the_model(data) if is_picture and request.get("see") else None
     if is_picture:
         data = enlarged(data)
     answer = attachments.extract(
@@ -149,6 +200,8 @@ def main() -> None:
     )
     if is_picture and int(request.get("page") or 1) == 1:
         answer = with_second_reading(answer, data)
+    if seen:
+        answer["picture"] = seen
     sys.stdout.write(json.dumps(answer))
 
 

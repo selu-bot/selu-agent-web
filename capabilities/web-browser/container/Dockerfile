@@ -44,7 +44,7 @@ RUN playwright install --with-deps firefox \
 COPY --from=builder /build/capability_pb2.py /build/capability_pb2_grpc.py ./
 
 # Copy application code
-COPY attachments.py browser.py consent.py pagejs.py pictures.py reader.py render.py search.py sessions.py tools.py server.py ./
+COPY attachments.py browser.py consent.py obstacles.py pagejs.py pictures.py plain.py reader.py render.py search.py sessions.py tools.py web.py server.py ./
 
 # Writable home for the Firefox profile, caches and downloads: the server
 # mounts the root file system read-only.

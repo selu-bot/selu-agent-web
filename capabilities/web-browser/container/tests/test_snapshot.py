@@ -96,7 +96,7 @@ class LongPages(Base):
     def test_the_page_comes_in_parts(self):
         page = self.open("/many")
         self.assertIn("=== Elements 1-80 of 130", page)
-        self.assertIn("get_page_snapshot part=2", page)
+        self.assertIn("read with part=2", page)
         self.assertRegex(page, r"=== Text, part 1 of \d+ ===")
         second = call("get_page_snapshot", self.t, part=2)["page"]
         self.assertIn("=== Elements 81-130 of 130", second)

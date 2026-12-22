@@ -92,7 +92,7 @@ class Files(Base):
         page = self.open("/files")
         result = call("read_document", self.t, ref=refs(page, "Eine Seite")[0])
         self.assertEqual(result["status"], "failed", result)
-        self.assertIn("navigate", result["try"])
+        self.assertIn("read (url)", result["try"])
 
     def test_a_file_that_is_too_large(self):
         self.open("/files")
@@ -132,7 +132,7 @@ class Files(Base):
         self.open("/files")
         result = call("navigate", self.t, url=self.url + "/download/liste.pdf")
         self.assertIn("is a file, not a page", result["happened"])
-        self.assertIn("read_document", result["happened"])
+        self.assertIn("read with url=", result["happened"])
         self.assertIn("Dateien", call("get_page_snapshot", self.t)["page"])
 
     def test_the_file_itself_is_handed_over(self):

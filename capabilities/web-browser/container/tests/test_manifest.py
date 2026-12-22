@@ -8,6 +8,7 @@ import yaml
 
 import sessions
 import tools
+import web
 
 ROOT = Path(__file__).resolve().parents[4]
 SKILL = ROOT / "capabilities" / "web-browser"
@@ -18,8 +19,12 @@ RISKS = {"read", "write", "external", "destructive"}
 class Manifest(unittest.TestCase):
     def test_the_tools_are_the_ones_the_code_has(self):
         declared = [tool["name"] for tool in MANIFEST["tools"]]
-        self.assertEqual(sorted(declared), sorted(tools.ALL_TOOLS))
+        self.assertEqual(sorted(declared), sorted(web.TOOLS))
         self.assertEqual(len(declared), len(set(declared)))
+        # A small set; what was offered before is still answered.
+        self.assertLessEqual(len(declared), 12)
+        for name in list(web.TOOLS) + ["navigate", "read_document", "get_page_snapshot", "find_elements"]:
+            self.assertIn(name, tools.ALL_TOOLS, name)
 
     def test_every_tool_has_a_risk_class(self):
         for tool in MANIFEST["tools"]:
@@ -42,8 +47,9 @@ class Manifest(unittest.TestCase):
                 self.assertNotRegex(name, r"(?i)pass|secret|pin", tool["name"])
 
     def test_every_argument_the_code_reads_is_declared(self):
-        source = (SKILL / "container" / "tools.py").read_text()
-        read = set(re.findall(r'args\.get\("([a-z_]+)"', source)) - {"element_index"}
+        source = (SKILL / "container" / "web.py").read_text()
+        # timeout_seconds is the older name of seconds, still understood.
+        read = set(re.findall(r'args\.get\("([a-z_]+)"', source)) - {"timeout_seconds"}
         declared = {name for tool in MANIFEST["tools"] for name in tool["input_schema"].get("properties", {})}
         self.assertEqual(read - declared, set())
 
@@ -54,7 +60,14 @@ class Manifest(unittest.TestCase):
 
     def test_settings_and_sign_ins(self):
         entries = {entry["name"]: entry for entry in MANIFEST["credentials"]}
-        for name in ("COOKIE_BANNERS", "REMEMBER_SESSIONS", "SAVED_SIGN_INS", "MAX_FILE_MB"):
+        for name in (
+            "COOKIE_BANNERS",
+            "REMEMBER_SESSIONS",
+            "SAVED_SIGN_INS",
+            "MAX_FILE_MB",
+            "PICTURES",
+            "PAGE_READING",
+        ):
             self.assertEqual(entries[name]["scope"], "system", name)
             self.assertEqual(entries[name].get("credential_type"), "text", name)
         for slot in range(1, sessions.LOGIN_SLOTS + 1):
@@ -74,7 +87,7 @@ class Texts(unittest.TestCase):
         for locale in ("en", "de"):
             texts = yaml.safe_load((ROOT / "i18n" / f"{locale}.yaml").read_text())
             skill = texts["capabilities"]["web-browser"]
-            self.assertEqual(sorted(skill["tools"]), sorted(tools.ALL_TOOLS), locale)
+            self.assertEqual(sorted(skill["tools"]), sorted(web.TOOLS), locale)
             for name, entry in skill["tools"].items():
                 self.assertTrue(entry["display_name"] and entry["description"], f"{locale} {name}")
             self.assertEqual(sorted(skill["credentials"]), sorted(e["name"] for e in MANIFEST["credentials"]), locale)
@@ -90,24 +103,18 @@ class Texts(unittest.TestCase):
     def test_the_prompts_are_up_to_date(self):
         for name in ("prompt.md", "prompt.de.md"):
             text = (SKILL / name).read_text()
-            for tool in (
-                "read_document",
-                "find_elements",
-                "find_on_page",
-                "sign_in",
-                "hover",
-                "wait",
-                "switch_tab",
-                "navigate",
-            ):
-                self.assertIn(f"`{tool}`", text, f"{name} {tool}")
-            for word in ("no_change", "failed", "stale", "notice"):
+            for tool in web.TOOLS:
+                if tool != "execute_javascript":
+                    self.assertIn(f"`{tool}`", text, f"{name} {tool}")
+            for word in ("no_change", "failed", "stale", "notice", "obstacle", "open", "CAPTCHA"):
                 self.assertIn(word, text, f"{name} {word}")
             self.assertNotIn("element_index", text)
             # Every tool a prompt names exists.
             for named in re.findall(r"`([a-z_]+)`", text):
                 if "_" in named and named not in ("no_change",):
-                    self.assertIn(named, tools.ALL_TOOLS, f"{name} names {named}")
+                    self.assertIn(named, web.TOOLS, f"{name} names {named}")
+            # In every chat's prompt: kept short.
+            self.assertLess(len(text), 4800, name)
         for name in ("agent.md", "agent.de.md"):
             text = (ROOT / name).read_text()
             self.assertNotIn("default assistant", text)

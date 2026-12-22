@@ -17,204 +17,214 @@ sharing:
 store:
   enabled: true
 
+# Eleven tools with clear jobs (22 before 0.4.0).  The detailed ones of
+# before are still answered by the container, so a conversation that began
+# with them goes on; they are no longer offered.
+#
 # Risk classes.  click and press_key are write since Jan's decision of
 # 17 December 2026, so that browsing stays usable at the balanced level.
 # Every class chosen since then is marked "for Jan to review".
 tools:
-  - name: navigate
+  - name: read
     description: >
-      Open an address in the current tab and wait until the page has
-      settled (pages built by script included). Returns the page: a layer
-      or dialog that is open comes first, then every clickable element
-      with its reference (such as e12), then the first part of the text.
-      A cookie or consent layer is closed on the way (refusing where it
-      can) and the result says so. A failed load is status "failed" with
-      the reason.
+      Read a web page or a file, whole, in one call. With url: opens the
+      address and returns the page as text from top to bottom, with
+      headings, lists, tables, links with their addresses, fields, and
+      pictures with their references; what the page holds folded away
+      (closed sections, tabs, menus, "read more") is included and marked.
+      Long pages come in parts. A PDF, picture, table or document at the
+      address is read as a file (pictures are also attached for you to
+      look at). Cookie layers are closed on the way. Without arguments:
+      the page that is open now, as it is now. With ref: follows that
+      link, or opens that picture. With open: a list of up to 8
+      references (the "read article" links of a list, the sections of an
+      accordion): each is opened in turn, what it showed is returned with
+      its pictures, and the page is put back; it never sends a form.
+      When something stands in the way (a block page, a sign-in wall, a
+      page that is not there) the result says what and what to do next.
     input_schema:
       type: object
       properties:
         url:
           type: string
-          description: "The address to open (e.g. 'https://www.example.com')."
-      required:
-        - url
-    risk: read
-    recommended_policy: allow
-
-  - name: get_page_snapshot
-    description: >
-      Show the current page again: open layer or dialog first, every
-      clickable element with its reference, the pictures, and the text.
-      Long pages come in parts; the result says how many parts there are.
-      Frames are included. Rarely needed right after an action: actions
-      already return what changed.
-    input_schema:
-      type: object
-      properties:
+          description: "The address of a page or a file (e.g. 'https://www.example.com/news')."
+        ref:
+          type: string
+          description: "Reference of a link or picture on the open page (e.g. 'e12')."
+        open:
+          type: array
+          items:
+            type: string
+          description: "References to open one after the other, e.g. ['e3','e7','e9']. At most 8 per call."
         part:
           type: integer
           description: "Which part of a long page (1 is the top). Default 1."
-        what:
-          type: string
-          description: "'all' (default), 'text' for the text only, 'elements' for the clickable elements and pictures only."
-          enum:
-            - all
-            - text
-            - elements
+        page:
+          type: integer
+          description: "For a PDF or document: which page to start reading at. Default 1."
+        download:
+          type: boolean
+          description: "true: read the file a click has just started to download."
+        as_file:
+          type: boolean
+          description: "true with url or ref: hand the file itself to the conversation instead of reading it."
       required: []
+    # risk: opens addresses and reads; with open it clicks links and sections of the page (never a
+    # field, a submit button or a form's button) and puts the page back; for Jan to review
     risk: read
     recommended_policy: allow
 
-  - name: find_on_page
+  - name: look
     description: >
-      Look for a word, some words, or a /pattern/ in the whole text of the
-      current page (all parts, open layers and frames included). Returns
-      how often it occurs, the passages around it, and the clickable
-      elements named so. Says when the page has pictures that may hold
-      what the text does not.
+      See for yourself. Returns a picture for you to look at, with the
+      text a machine recognised in it (which may be wrong, above all in
+      numbers: what you see counts). With ref: that picture of the page,
+      or that element as the page shows it. With url: the picture at an
+      address. Without arguments: what the browser window shows now;
+      whole_page=true gives up to three screens from the top. Use it when
+      the answer may be in a picture, a chart, a scanned table, or when
+      the text of a page does not make sense without its layout.
+    input_schema:
+      type: object
+      properties:
+        ref:
+          type: string
+          description: "Reference of a picture or element on the open page (e.g. 'e31')."
+        url:
+          type: string
+          description: "The address of a picture."
+        whole_page:
+          type: boolean
+          description: "true: the page from the top in up to three screens instead of the window only."
+      required: []
+    # risk: reads only; for Jan to review
+    risk: read
+    recommended_policy: allow
+
+  - name: find
+    description: >
+      Find something on the open page: a word, some words or a /pattern/
+      in its whole text (all parts, folded-away sections, layers and
+      frames included), and the links, buttons, fields and pictures named
+      so. Returns the passages with the part they are in, and the
+      elements with their references. With kind, lists elements of one
+      kind even without a query (e.g. all pictures, all fields).
     input_schema:
       type: object
       properties:
         query:
           type: string
           description: "A word, some words, or a pattern between slashes (e.g. '/Los(nummer)? \\d+/')."
-      required:
-        - query
-    # risk: reads the open page only; for Jan to review
-    risk: read
-    recommended_policy: allow
-
-  - name: find_elements
-    description: >
-      List the links, buttons, fields and pictures of the current page
-      that match a word or /pattern/ (in their text, address or name),
-      each with its reference. Use it to find a link or a picture without
-      reading the whole page, and instead of a script.
-    input_schema:
-      type: object
-      properties:
-        query:
-          type: string
-          description: "A word or a pattern between slashes. Empty lists everything of the kind."
         kind:
           type: string
-          description: "'any' (default), 'link', 'button', 'field' or 'picture'."
+          description: "'any' (default), 'text' for passages only, or one kind of element."
           enum:
             - any
+            - text
             - link
             - button
             - field
             - picture
         limit:
           type: integer
-          description: "How many to list at most. Default 40, at most 100."
+          description: "How many elements to list at most. Default 25."
       required: []
     # risk: reads the open page only; for Jan to review
     risk: read
     recommended_policy: allow
 
+  - name: search
+    description: >
+      Search the web. Returns results with title, address and a snippet,
+      and reads the first results right away (their text is in "read"),
+      so that one call often holds the answer; read_top says how many (0
+      to 3, default 2). Works without a search key; with a SerpAPI or
+      Brave key it is more reliable.
+    input_schema:
+      type: object
+      properties:
+        query:
+          type: string
+          description: "What to search for (e.g. 'Freibad Musterstadt Eintrittspreise')."
+        num_results:
+          type: integer
+          description: "How many results at most. Default 8."
+        read_top:
+          type: integer
+          description: "How many of the first results to read along with the search: 0 to 3. Default 2."
+        search_engine:
+          type: string
+          description: "With a SerpAPI key only: 'google' (default) or 'duckduckgo'."
+          enum:
+            - google
+            - duckduckgo
+      required:
+        - query
+    risk: read
+    recommended_policy: allow
+
   - name: click
     description: >
-      Click one element: by its reference from the newest listing (best),
-      or by its visible text, or by a CSS selector. Returns status "ok"
-      with what changed (a new page, a layer that opened, a new tab that
-      was followed), or status "no_change" when the click did nothing, or
-      status "failed" with the reason: covered by a layer (named, with the
-      reference of its close button), not found, stale reference, several
-      elements with that text (listed with their references).
+      Click an element of the open page, by its reference from read or
+      find (or a CSS selector). Returns what changed: what opened, the
+      new page, or status "no_change". Something folded away in a closed
+      menu is activated directly. Pictures in a window that opened are
+      read and attached. Use it to act (a button, a choice, the next
+      step of a form); to read what links lead to, read is one call.
     input_schema:
       type: object
       properties:
         ref:
           type: string
-          description: "Reference of the element from the newest listing (e.g. 'e12', or 'f2e5' inside a frame)."
-        text:
-          type: string
-          description: "Visible text of the element. If several elements carry it, they are listed and nothing is clicked."
+          description: "Reference of the element (e.g. 'e12')."
         selector:
           type: string
-          description: "CSS selector, when there is neither a reference nor a text."
+          description: "CSS selector, when there is no reference."
       required: []
     # risk: a click can submit a form; write keeps browsing usable at balanced (Jan, 17 Dec 2026)
     risk: write
     recommended_policy: allow
 
-  - name: hover
-    description: >
-      Move the pointer over an element, for menus and hints that only
-      show then. Returns what appeared.
-    input_schema:
-      type: object
-      properties:
-        ref:
-          type: string
-          description: "Reference of the element from the newest listing."
-        text:
-          type: string
-          description: "Visible text of the element."
-        selector:
-          type: string
-          description: "CSS selector."
-      required: []
-    # risk: moves the pointer, sends nothing; read like scroll; for Jan to review
-    risk: read
-    recommended_policy: allow
-
   - name: fill
     description: >
-      Type text into a field, named by its reference, its label or a CSS
-      selector. Replaces what is there unless clear_first is false. The
-      result says what the field holds afterwards (never for a password
-      field), or why it could not be filled.
+      Put a value into a field of the open page: text into a text field,
+      the option to choose in a selection list, true or false for a
+      checkbox. Several fields of a form in one call with fields.
+      Nothing is sent: sending is a click on the form's button, or
+      submit=true (presses Enter after typing, for search boxes).
     input_schema:
       type: object
       properties:
         ref:
           type: string
-          description: "Reference of the field from the newest listing."
-        text:
-          type: string
-          description: "Label or placeholder of the field."
+          description: "Reference of the field (e.g. 'e10')."
         selector:
           type: string
-          description: "CSS selector of the field."
+          description: "CSS selector, when there is no reference."
         value:
           type: string
-          description: "The text to type."
+          description: "The text to type, the option to choose, or 'true'/'false' for a checkbox."
+        fields:
+          type: array
+          description: "Several fields at once: [{ref: 'e10', value: 'Anna'}, {ref: 'e11', value: 'true'}]."
+          items:
+            type: object
+            properties:
+              ref:
+                type: string
+              selector:
+                type: string
+              value:
+                type: string
+        submit:
+          type: boolean
+          description: "true: press Enter in the field after typing."
         clear_first:
           type: boolean
-          description: "Whether to empty the field first. Default true."
-      required:
-        - value
-    # risk: only types into the page, nothing is sent until a click or key press; for Jan to review
-    risk: write
-    recommended_policy: allow
-
-  - name: select_option
-    description: >
-      Choose an option of a dropdown, named by reference, label or CSS
-      selector; the option by its visible label or its value. A failure
-      lists the options there are.
-    input_schema:
-      type: object
-      properties:
-        ref:
-          type: string
-          description: "Reference of the dropdown from the newest listing."
-        text:
-          type: string
-          description: "Label of the dropdown."
-        selector:
-          type: string
-          description: "CSS selector of the dropdown."
-        value:
-          type: string
-          description: "The option's value attribute."
-        label:
-          type: string
-          description: "The option's visible text."
+          description: "false: type after what the field already holds. Default true."
       required: []
-    # risk: only changes the form on the page; for Jan to review
+    # risk: only changes the form on the page; with submit it sends it, like press_key Enter; write;
+    # for Jan to review
     risk: write
     recommended_policy: allow
 
@@ -241,140 +251,53 @@ tools:
     risk: write
     recommended_policy: allow
 
-  - name: scroll
+  - name: browser
     description: >
-      Scroll the window up or down, or to an element by its reference,
-      for pages that load more as one scrolls. To read a long page,
-      get_page_snapshot with part or find_on_page is quicker: they see the
-      whole page without scrolling.
+      The browser itself: action "back" (the page before), "scroll_down"
+      / "scroll_up" (for pages that load more as one scrolls),
+      "scroll_to" (an element, with ref), "hover" (a menu that opens
+      under the pointer, with ref), "wait_for" (a text that is still to
+      appear, with text), "reload", "tabs" (list them), "switch_tab" and
+      "close_tab" (with tab). Returns what the page shows afterwards.
     input_schema:
       type: object
       properties:
-        direction:
+        action:
           type: string
-          description: "'up' or 'down' (default)."
+          description: "What to do."
           enum:
-            - up
-            - down
-        amount:
-          type: string
-          description: "'page' for one window height (default), or a number of pixels (e.g. '500')."
+            - back
+            - scroll_down
+            - scroll_up
+            - scroll_to
+            - hover
+            - wait_for
+            - reload
+            - tabs
+            - switch_tab
+            - close_tab
         ref:
           type: string
-          description: "Scroll to this element instead."
-      required: []
-    risk: read
-    recommended_policy: allow
-
-  - name: go_back
-    description: >
-      Go back to the previous page of this tab. Returns that page, or
-      status "failed" when there is none.
-    input_schema:
-      type: object
-      properties: {}
-      required: []
-    risk: read
-    recommended_policy: allow
-
-  - name: wait
-    description: >
-      Wait until a text or an element shows up on the page, for content
-      that arrives late. Returns what changed meanwhile, or status
-      "failed" when it did not show up in time.
-    input_schema:
-      type: object
-      properties:
-        text:
-          type: string
-          description: "Text to wait for (anywhere on the page, frames included)."
+          description: "For scroll_to and hover: reference of the element."
         selector:
           type: string
-          description: "CSS selector to wait for."
-        timeout_seconds:
-          type: integer
-          description: "How long to wait at most. Default 10, at most 60."
-      required: []
-    risk: read
-    recommended_policy: allow
-
-  - name: read_document
-    description: >
-      Read what is not page text: a picture (also a background picture or
-      a slide of a slider), a PDF, or another document (Word, Excel, CSV,
-      text, calendar file). Name it by the reference of the picture or
-      link from a listing, or by its address, or take the download a
-      click just started, or the visible area of the window as a picture.
-      Returns the text in it; text in pictures and scans is recognised
-      (German and English), which can misread single characters. Long
-      documents come in pages. With as_file the file itself is handed to
-      the conversation instead of being read.
-    input_schema:
-      type: object
-      properties:
-        ref:
+          description: "For hover and wait_for: CSS selector instead of a reference or text."
+        text:
           type: string
-          description: "Reference of a picture or a link from the newest listing (e.g. 'e31')."
-        url:
-          type: string
-          description: "Address of the picture or file, as found on the page."
-        download:
-          type: boolean
-          description: "true: read the file that the last click started to download."
-        visible_area:
-          type: boolean
-          description: "true: read what the window shows right now as a picture (for text drawn by script)."
-        page:
+          description: "For wait_for: the text to wait for."
+        seconds:
           type: integer
-          description: "Which page of a long document. Default 1."
-        as_file:
-          type: boolean
-          description: "true: hand the file itself to the conversation instead of reading it."
-      required: []
-    # risk: fetches an address the way navigate does and reads it; nothing is sent or changed; for Jan to review
-    risk: read
-    recommended_policy: allow
-
-  - name: list_tabs
-    description: >
-      List the tabs of this conversation with their titles and addresses,
-      and which one is current.
-    input_schema:
-      type: object
-      properties: {}
-      required: []
-    # risk: reads only; for Jan to review
-    risk: read
-    recommended_policy: allow
-
-  - name: switch_tab
-    description: >
-      Make another tab of this conversation the current one, by its number
-      from list_tabs. Returns its page.
-    input_schema:
-      type: object
-      properties:
+          description: "For wait_for: how long at most. Default 10, at most 30."
+        amount:
+          type: integer
+          description: "For scroll_down and scroll_up: how many screens. Default 1."
         tab:
           type: integer
-          description: "Number of the tab from list_tabs."
+          description: "For switch_tab and close_tab: the number of the tab."
       required:
-        - tab
-    # risk: changes which tab the skill looks at, nothing on any site; for Jan to review
-    risk: read
-    recommended_policy: allow
-
-  - name: close_tab
-    description: >
-      Close a tab of this conversation (the current one if none is named)
-      and go to the one before it.
-    input_schema:
-      type: object
-      properties:
-        tab:
-          type: integer
-          description: "Number of the tab from list_tabs. Default: the current tab."
-      required: []
-    # risk: closes a tab of the skill's own browser, nothing on any site; for Jan to review
+        - action
+    # risk: moves within the skill's own browser, sends nothing to a site beyond loading its pages;
+    # for Jan to review
     risk: read
     recommended_policy: allow
 
@@ -420,9 +343,8 @@ tools:
     description: >
       Run a script on the current page and return its result. The script
       is the body of a function: end it with 'return <value>' (a bare
-      expression works too, and so does 'await'). A last resort:
-      find_elements, find_on_page and read_document cover most needs
-      without it.
+      expression works too, and so does 'await'). A last resort: read,
+      find and look cover most needs without it.
     input_schema:
       type: object
       properties:
@@ -434,67 +356,6 @@ tools:
     # risk: arbitrary script on the page can do anything; strictest class, for Jan to review
     risk: destructive
     recommended_policy: ask
-
-  - name: search
-    description: >
-      Search the web for a query and return structured results. Uses the
-      SerpAPI or Brave Search API when a corresponding API key credential is
-      configured, which provides reliable results without bot-detection issues.
-      If both keys are configured, one provider is chosen at random per
-      request to distribute load across free-tier limits. Falls back to
-      performing the search directly in the browser when no API key is
-      available (may trigger CAPTCHAs on some search engines).
-    input_schema:
-      type: object
-      properties:
-        query:
-          type: string
-          description: "The search query (e.g. 'best hotels in Paris')."
-        num_results:
-          type: integer
-          description: "Maximum number of results to return. Default 10."
-        search_engine:
-          type: string
-          description: "Search engine to use: 'google' (default) or 'duckduckgo'. Only affects SerpAPI mode; Brave Search always uses its own index."
-          enum:
-            - google
-            - duckduckgo
-      required:
-        - query
-    risk: read
-    recommended_policy: allow
-
-  - name: save_state
-    description: >
-      Note a value under a key for a long task of this conversation (a
-      plan, what is done, what was found). The notes last as long as the
-      browser runs; they are not needed for what the conversation itself
-      already shows.
-    input_schema:
-      type: object
-      properties:
-        key:
-          type: string
-          description: "The key to store the value under (e.g. 'step', 'found')."
-        value:
-          description: "The value to store. Can be any JSON-serializable type."
-      required:
-        - key
-        - value
-    # risk: only the skill's own session notes; stricter than read, for Jan to review
-    risk: write
-    recommended_policy: allow
-
-  - name: load_state
-    description: >
-      Return the notes saved with save_state in this conversation, or an
-      empty object.
-    input_schema:
-      type: object
-      properties: {}
-      required: []
-    risk: read
-    recommended_policy: allow
 
 network:
   mode: any
@@ -538,6 +399,18 @@ credentials:
     required: false
     label: "Largest file to read (MB)"
     description: "Pictures and documents larger than this are not fetched. Leave empty for 20; at most 35."
+  - name: PICTURES
+    scope: system
+    credential_type: text
+    required: false
+    label: "Pictures for the Selu"
+    description: "Leave empty to hand pictures from pages to the Selu so it can look at them itself, beside the text recognised in them. Enter off to pass on the recognised text only."
+  - name: PAGE_READING
+    scope: system
+    credential_type: text
+    required: false
+    label: "Reading pages"
+    description: "Leave empty to let the skill read simple pages without the browser where that is quicker (search results, pages the browser cannot open). Enter browser to open every page in the browser."
   - name: SIGN_IN_1_SITE
     scope: user
     credential_type: text

@@ -1,96 +1,61 @@
-## Den Webbrowser benutzen
+## Das Web benutzen
 
-**Wie ein Ergebnis zu lesen ist.** Jedes Ergebnis hat einen `status`:
-- `ok`: Es hat geklappt. `happened` sagt, was geschah, `page` zeigt die
-  Seite oder den Teil, der sich geändert hat.
-- `no_change`: Die Aktion lief, aber die Seite ist wie vorher. Werte das
-  als fehlgeschlagen: Du hast das Falsche angeklickt, oder die Seite hat
-  nicht reagiert. Wiederhole den Aufruf nicht; nimm einen anderen Weg
-  (unten).
-- `failed`: Es hat nicht geklappt. `problem` sagt, warum, `try` sagt, was
-  als Nächstes zu tun ist. Sag der Person nie, etwas habe geklappt, wenn
-  der Status nicht `ok` ist.
+**Der Weg durch eine Web-Aufgabe**
+1. Wissen, was gefragt ist: welche Angabe, für welches Datum, welchen
+   Namen, welche Nummer.
+2. Zur Seite kommen: `read` mit ihrer Adresse oder `search` (liest die
+   ersten Treffer gleich mit; oft ist das schon die Antwort).
+3. Erst die ganze Seite lesen. `read` gibt sie von oben nach unten
+   zurück: Überschriften, Tabellen, Links mit Adressen, Felder, Bilder
+   und auch, was in geschlossenen Abschnitten, Reitern und Menüs
+   eingeklappt ist. `find` durchsucht alles davon.
+4. Kann die Antwort in einem Bild oder einer Datei stehen, dort
+   nachsehen: Bilder in einem Ergebnis sind zum Ansehen angehängt; `look`
+   zeigt jedes andere Bild oder die Seite selbst; `read` liest ein PDF
+   oder Dokument an einer Adresse.
+5. Dem wahrscheinlichsten Link folgen. Mehrere gleichartige (die
+   „Artikel lesen“-Links einer Liste, die Abschnitte eines Akkordeons):
+   `read` mit `open` und allen ihren Referenzen öffnet sie in einem
+   Aufruf. Eine Liste, die nur die neuesten Einträge zeigt, hat mehr
+   hinter „ältere“, „Archiv“, „alle“, einem Jahr oder einer Seitenzahl:
+   dorthin gehen, bevor du sagst, etwas stehe nicht da.
+6. Die Antwort an der Quelle prüfen: richtiges Datum, richtiger Name,
+   richtiges Jahr, richtige Nummer. Zahlen in einem Bild selbst lesen;
+   erkannter Text kann falsch sein. Die Adresse nennen, von der die
+   Antwort stammt.
+7. Führt ein Weg nicht weiter, einen anderen nehmen: einen anderen Link,
+   die Startseite, eine Suche, eine andere Quelle. Nie Adressen raten.
+8. Lässt es sich wirklich nicht finden, sagen, was du versucht hast und
+   wo es endete, mit den Adressen, damit die Person selbst nachsehen
+   kann.
 
-**Elemente und Referenzen.** Eine Seite führt alles auf, was sich
-anklicken lässt, jedes mit einer Referenz in eckigen Klammern:
+**Ergebnisse.** Jedes Ergebnis hat einen `status`: `ok`; `no_change`
+(die Aktion lief, die Seite ist wie vorher: als gescheitert behandeln
+und einen anderen Weg nehmen); `failed` (`problem` sagt warum, `try` was
+als Nächstes zu tun ist). Nie sagen, etwas habe geklappt, wenn der
+Status nicht `ok` ist. `obstacle` nennt, was im Weg steht: eine
+Sperrseite, ein Netzwerkfilter, eine Anmeldeschranke, eine Seite, die es
+nicht gibt, eine leere Seite. Dieselbe Adresse nicht noch einmal
+versuchen; tun, was `try` sagt. CAPTCHAs kannst du nicht lösen.
 
-```
-[e7] link "Hotels" -> /hotels/
-[e8] link "ARTIKEL LESEN" (no address) (in "Verlosung: die Gewinnnummern")
-[e9] button "Suchen"
-[e10] input text "Suchbegriff" placeholder="Suchen..."
-[f2e3] button "Abspielen"
-```
+**Referenzen.** Im Text einer Seite trägt alles, womit du etwas tun
+kannst, eine Referenz in geschweiften Klammern: `[ARTIKEL LESEN]{e8}`,
+`{e9 button "Suchen"}`, `{e10 field text "Name" = ""}`,
+`![Gewinner]{e31 384x480}`; Rahmen haben Referenzen wie `f2e3`. Gib sie
+als `ref` an (an `click`, `fill`, `look`, `read`, `press_key`,
+`browser`). Sie gilt, solange das Element auf der Seite ist; ein
+Fehlschlag „stale“ heißt: aus einem frischen `read` nehmen. Ein `notice`
+über eine Ebene, die die Seite verdeckt: diese Ebene zuerst schließen.
 
-Gib die Referenz als `ref` an `click`, `fill`, `select_option`, `hover`,
-`press_key`, `scroll` oder `read_document`. Eine Referenz zeigt auf
-dasselbe Element, solange es auf der Seite ist. Hat sich die Seite
-geändert und das Element ist weg, schlägt der Aufruf als „stale“
-(veraltet) fehl: Nimm die Referenz aus der neuesten Liste, rate nie eine.
-Mehrere Elemente mit demselben Text unterscheidet, was hinter `in` steht.
+**Handeln.** `fill` setzt Werte in Felder (mehrere auf einmal mit
+`fields`) und sendet nichts; `click` drückt Schaltflächen; `press_key`
+für Enter und Escape; `browser` für zurück, Scrollen, Menüs unter dem
+Zeiger, Warten auf einen Text und Tabs. Ein Browser-Aufruf nach dem
+anderen: erst das Ergebnis lesen, dann der nächste.
 
-**Banner zuerst.** Ein Cookie- oder Einwilligungsfenster wird beim Öffnen
-einer Seite automatisch geschlossen, und das Ergebnis sagt es. Sagt ein
-Ergebnis, dass noch ein Fenster die Seite verdeckt (`notice`), schließe
-es zuerst mit der Schaltfläche zum Schließen oder Ablehnen, die das
-Ergebnis nennt: Darunter lässt sich nichts anklicken.
-
-**Was sich gerade geöffnet hat, steht zuerst.** Nach einem Klick steht
-ein offenes Fenster oder ein Dialog oben in `page`, mit Text,
-Schaltflächen und Bildern. Lies es, bevor du etwas anderes tust. Einem
-Link, der einen neuen Tab öffnet, wird gefolgt: Das Ergebnis sagt es,
-`list_tabs` und `switch_tab` führen zurück.
-
-**Wenn ein Klick fehlschlägt oder nichts ändert:**
-1. Lies `problem`. Von einem Fenster verdeckt: Schließe das Fenster.
-   Mehrere Treffer: Wähle einen über seine Referenz.
-2. Ist das Element ein Link mit Adresse, öffne diese Adresse mit
-   `navigate`.
-3. Such einen anderen Weg zum selben Inhalt: `find_elements` mit einem
-   Wort führt die passenden Links, Schaltflächen und Bilder auf.
-4. Erst dann kommt `execute_javascript` in Frage.
-
-**Lange Seiten.** Eine Seite kommt in Teilen; `get_page_snapshot` mit
-`part` zeigt den nächsten. Zum Finden durchsuchen `find_on_page` (Text)
-und `find_elements` (Links, Schaltflächen, Bilder) die ganze Seite auf
-einmal und sind schneller als Teil für Teil zu lesen oder zu scrollen.
-
-**Bilder und Dateien.** Was in einem Bild steht, steht nicht im Text der
-Seite. Steht die Antwort nicht im Text und führt die Seite (oder das
-Fenster, das sich gerade geöffnet hat) Bilder auf, lies sie:
-`read_document` mit der Referenz des Bildes liefert den Text darin.
-Dasselbe Werkzeug liest ein PDF oder anderes Dokument hinter einem Link
-(`ref` oder `url`) und einen Download, den ein Klick ausgelöst hat
-(`download: true`). Bildwechsler führen jedes Bild einzeln auf; lies sie
-nacheinander. Die Texterkennung kann einzelne Zeichen falsch lesen: Sag
-das, wenn es auf genaue Zahlen ankommt, und nenne die Adresse des Bildes.
-
-**Seiten, die sich selbst aufbauen.** `navigate` und jede Aktion warten,
-bis die Seite zur Ruhe gekommen ist. Fehlt noch etwas, nimm `wait` mit
-dem `text`, den du erwartest.
-
-**Rahmen.** Elemente in Rahmen stehen bei den anderen, mit Referenzen
-wie `f2e3`, und funktionieren genauso.
-
-**Menüs, die sich beim Zeigen öffnen.** Nimm `hover` auf den Titel des
-Menüs und klicke dann den Eintrag an, der erschienen ist.
-
-**Anmelden.** Rufe auf einer Anmeldeseite `sign_in` auf. Es nutzt die
-Anmeldung, die die Person für diese Seite gespeichert hat, und zeigt das
-Passwort nie. Ist keine gespeichert, bitte die Person, eine in den
-Feldern dieser Fähigkeit zu speichern (Dein Selu, Was ich kann, Web) und
-Bescheid zu sagen. Frag in der Unterhaltung nie nach einem Passwort und
-trag nie eines mit `fill` ein, das dort geschrieben wurde. Der Browser
-bleibt danach angemeldet, auch in späteren Unterhaltungen;
-`forget_sessions` meldet von einer Seite oder von allen ab.
-
-**Suchen.** Nimm `search`, nie die Seite einer Suchmaschine: Die sperren
-automatische Browser. Dann mit `navigate` zu einem Ergebnis.
-
-**Wenige Aufrufe.** Mach einen Browser-Aufruf nach dem anderen und lies
-sein Ergebnis vor dem nächsten: Zusammen gesendete Aufrufe laufen ohnehin
-nacheinander, und die späteren wirken auf eine Seite, die du nicht
-gesehen hast. Du brauchst kein `get_page_snapshot` nach einer Aktion (das
-Ergebnis zeigt schon, was sich geändert hat) und kein `load_state` am
-Anfang einer Nachricht: Die Unterhaltung zeigt, was du vorher getan hast.
-`save_state` ist nur für Notizen in einer langen Aufgabe.
+**Anmelden.** Auf einer Anmeldeseite `sign_in` aufrufen: Es verwendet
+die Anmeldung, die die Person für diese Seite gespeichert hat, und zeigt
+das Passwort nie. Ist keine gespeichert, bitte die Person, eine in den
+Feldern dieses Skills zu speichern (Dein Selu, Was ich kann, Web). Nie
+im Gespräch nach einem Passwort fragen und nie eines eintippen, das dort
+geschrieben wurde. `forget_sessions` meldet ab.
