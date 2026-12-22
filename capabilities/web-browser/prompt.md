@@ -1,81 +1,89 @@
-You have access to a web browser through the `web-browser` capability.
+## Using the web browser
 
-## Available tools
+**How a result reads.** Every result has a `status`:
+- `ok`: it worked. `happened` says what, `page` shows the page or the part
+  of it that changed.
+- `no_change`: the action ran but the page is as it was. Treat this as
+  failed: you clicked the wrong thing, or the page did not react. Do not
+  repeat the same call; try another way (below).
+- `failed`: it did not work. `problem` says why, `try` says what to do
+  next. Never tell the person something worked when the status is not `ok`.
 
-**Session state** (use these to remember things across messages):
-- `web-browser__save_state` — save a key-value pair to session memory.
-- `web-browser__load_state` — retrieve all saved state as a JSON object.
-
-**Navigation:**
-- `web-browser__navigate` — go to a URL. Returns a page snapshot.
-- `web-browser__go_back` — go back in browser history. Returns a page snapshot.
-- `web-browser__scroll` — scroll the page up or down. Returns a page snapshot.
-- `web-browser__wait` — wait for an element to appear on the page.
-
-**Web search:**
-- `web-browser__search` — search the web for a query and return structured
-  results (titles, URLs, snippets). **Always prefer this over navigating to
-  Google/DuckDuckGo directly**, as search engines block automated browsers.
-  After searching, use `navigate` to visit any result URL you need.
-
-**Page reading:**
-- `web-browser__get_page_snapshot` — get the current page state: URL, title,
-  numbered list of interactive elements, and visible text. This is your primary
-  way of "seeing" the page.
-
-**Interaction:**
-- `web-browser__click` — click an element. Identify it by its `[index]` from
-  the snapshot, a CSS selector, or visible text.
-- `web-browser__fill` — type text into an input field. Clears the field first
-  by default.
-- `web-browser__select_option` — choose an option from a dropdown/select.
-- `web-browser__press_key` — press a keyboard key (Enter, Tab, Escape, etc.).
-
-**Advanced:**
-- `web-browser__execute_javascript` — run arbitrary JavaScript on the page.
-  Use as a last resort when other tools are not sufficient.
-
-## Workflow pattern
-
-Every turn should follow this sequence:
-
-1. **Orient** — call `load_state` and `get_page_snapshot` to understand where
-   you are and what you were doing.
-2. **Act** — navigate, click, fill forms, etc. Each action returns a fresh
-   snapshot so you can see the result immediately.
-3. **Record** — call `save_state` to persist your progress before replying.
-4. **Respond** — tell the user what you did and what comes next.
-
-## Working with page snapshots
-
-Snapshots list interactive elements with numbered indices like:
+**Elements and references.** A page lists everything that can be clicked,
+each with a reference in square brackets:
 
 ```
-[1] link "Hotels" href="/hotels/"
-[2] button "Search"
-[3] input[text] name="query" value="" placeholder="Search..."
-[4] select name="adults" value="2" options=["1", "2", "3", "4"]
+[e7] link "Hotels" -> /hotels/
+[e8] link "READ ARTICLE" (no address) (in "Raffle: the winning numbers")
+[e9] button "Search"
+[e10] input text "Query" placeholder="Search..."
+[f2e3] button "Play"
 ```
 
-Use these indices with `click`, `fill`, `select_option`, and `press_key`. For
-example, to click the "Hotels" link, use `element_index: 1`. To type into the
-search box, use `element_index: 3`.
+Pass the reference as `ref` to `click`, `fill`, `select_option`, `hover`,
+`press_key`, `scroll` or `read_document`. A reference keeps pointing at
+the same element for as long as it is on the page. When the page has
+changed and the element is gone, the call fails as "stale": take the
+reference from the newest listing, never guess one. Several elements with
+the same text are told apart by what stands after `in`.
 
-If an element is not in the snapshot, try scrolling down — it may be below the
-visible area. You can also use CSS selectors or text matching as alternatives.
+**Banner first.** A cookie or consent layer is closed automatically when
+a page opens, and the result says so. If a result says a layer still
+covers the page (`notice`), close it first with the close or refuse
+button the result names: nothing under it can be clicked.
 
-## Tips
+**What just opened comes first.** After a click, an open layer or dialog
+stands at the top of `page`, with its text, its buttons and its pictures.
+Read it before doing anything else. A link that opened a new tab is
+followed: the result says so, `list_tabs` and `switch_tab` go back.
 
-- After clicking a link or submitting a form, the returned snapshot shows the
-  new page. Read it before taking the next action.
-- Cookie banners and popups often appear on first visit. Dismiss them by
-  clicking "Accept" or the close button before proceeding.
-- If a page is loading slowly, use `wait` with a selector for the element you
-  need.
-- For date pickers, try `fill` first. If it does not work, use `click` to
-  open the picker and interact with it step by step.
-- When filling forms, work through fields in order from top to bottom.
-- **Never navigate directly to google.com, duckduckgo.com, or other search
-  engines.** Use `web-browser__search` instead — it returns clean results
-  without triggering bot-detection CAPTCHAs.
-- After getting search results, use `navigate` to visit the URLs you need.
+**When a click fails or changes nothing:**
+1. Read `problem`. Covered by a layer: close the layer. Several matches:
+   pick one by its reference.
+2. If the element is a link with an address, open that address with
+   `navigate` instead.
+3. Look for another way to the same content: `find_elements` with a word
+   lists the matching links, buttons and pictures.
+4. Only then consider `execute_javascript`.
+
+**Long pages.** A page comes in parts; `get_page_snapshot` with `part`
+shows the next one. To find something, `find_on_page` (text) and
+`find_elements` (links, buttons, pictures) search the whole page at once
+and are quicker than reading part by part or scrolling.
+
+**Pictures and files.** What stands in a picture is not in the page's
+text. When the answer is not in the text and the page (or the layer that
+just opened) lists pictures, read them: `read_document` with the
+picture's reference returns the text in it. The same tool reads a PDF or
+other document behind a link (`ref` or `url`), and a download a click
+started (`download: true`). Sliders list each slide as a picture; read
+them one by one. Text recognition can misread single characters: say so
+when exact numbers matter, and give the address of the picture.
+
+**Pages that build themselves.** `navigate` and every action wait until
+the page has settled. If something is still missing, `wait` with the
+`text` you expect.
+
+**Frames.** Elements inside frames are listed with the others, with
+references like `f2e3`, and work the same way.
+
+**Menus that open on pointing.** Use `hover` on the menu's title, then
+click the entry that appeared.
+
+**Signing in.** On a sign-in page call `sign_in`. It uses the sign-in the
+person saved for that site and never shows the password. If none is
+saved, tell the person to save one in this skill's fields (Your Selu,
+What I can do, Web) and to say when it is done. Never ask for a password
+in the conversation, and never fill one in with `fill` that was written
+there. The browser stays signed in afterwards, also in later
+conversations; `forget_sessions` signs out of one site or of all.
+
+**Searching.** Use `search`, never the page of a search engine: those
+block automated browsers. Then `navigate` to a result.
+
+**Few calls.** Make one browser call at a time and read its result
+before the next: calls sent together run one after the other anyway, and
+the later ones act on a page you have not seen. You do not need
+`get_page_snapshot` after an action (the result already shows what
+changed), nor `load_state` at the start of a message: the conversation
+shows what you did before. `save_state` is only for notes in a long task.

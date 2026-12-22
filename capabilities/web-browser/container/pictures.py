@@ -1,0 +1,156 @@
+"""Small pictures are enlarged before their text is recognised.
+
+Text recognition wants letters some thirty pixels high; a picture made for
+a phone-sized slider (a table of winning numbers at 384x480, say) has them
+at ten, and whole rows are lost.  Enlarged three times, the same picture
+reads completely.
+
+This is the process reader.py starts for every file: it gets the file and
+nothing else, enlarges it if it is a small picture, and hands it to
+attachments.py, which is the same file as in the mail skills and is not
+changed for this.
+"""
+
+import io
+import json
+import logging
+import os
+import re
+import subprocess
+import sys
+
+import attachments
+
+log = logging.getLogger("web-browser.pictures")
+
+# Pictures whose longer side is shorter than this are enlarged to about it.
+WANTED_SIDE = 1920
+MOST_TIMES = 4
+# Nothing with more points than this is opened here.
+MOST_POINTS = 4_000_000
+SECOND_READING_SECONDS = 25
+NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
+WORD = re.compile(r"^(?:[A-Za-zÄÖÜäöüßéèàç]{3,}[-.,:;!?]?|\d{2,}[.,:]?\d*[-.,:;]*)$")
+
+
+def enlarged(data: bytes) -> bytes:
+    """The picture on white, in grey, enlarged when it is small; the data
+    as it came when it is large enough or cannot be opened."""
+    try:
+        from PIL import Image, ImageOps
+
+        with Image.open(io.BytesIO(data)) as opened:
+            width, height = opened.size
+            if width * height > MOST_POINTS or min(width, height) < 8:
+                return data
+            times = min(MOST_TIMES, -(-WANTED_SIDE // max(width, height)))
+            see_through = opened.mode in ("RGBA", "LA", "PA") or "transparency" in opened.info
+            if times <= 1 and not see_through:
+                return data
+            opened.seek(0)
+            picture = opened.convert("RGBA")
+        flat = Image.new("RGB", picture.size, "white")
+        flat.paste(picture, mask=picture.split()[-1])
+        grey = flat.convert("L")
+        if times > 1:
+            grey = grey.resize((width * times, height * times), Image.LANCZOS)
+        grey = ImageOps.autocontrast(grey)
+        out = io.BytesIO()
+        grey.save(out, "PNG", compress_level=1)
+        return out.getvalue()
+    except Exception as exc:  # a picture Pillow cannot open is read as it is
+        log.warning("a picture could not be enlarged: %s", type(exc).__name__)
+        return data
+
+
+def word_by_word(image: bytes) -> str:
+    """The picture read as scattered words (tesseract --psm 11) instead of
+    as lines: finds what stands alone, a number in a wide table or a word
+    on a drawing, and loses the order."""
+    if not attachments.ocr_available():
+        return ""
+    try:
+        done = subprocess.run(
+            ["tesseract", "stdin", "stdout", "-l", attachments.ocr_languages(), "--psm", "11"],
+            input=image,
+            capture_output=True,
+            timeout=SECOND_READING_SECONDS,
+            env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "OMP_THREAD_LIMIT": "1"},
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    if done.returncode != 0:
+        return ""
+    return "\n".join(line.strip() for line in done.stdout.decode("utf-8", "replace").splitlines() if line.strip())
+
+
+def looks_like_text(text: str) -> bool:
+    """Whether a reading holds words or numbers, and not the scraps that a
+    drawing or a photo is read as once it is enlarged."""
+    tokens = text.split()
+    good = [token for token in tokens if WORD.match(token)]
+    return len(good) >= 2 and len(good) * 10 >= len(tokens) * 3
+
+
+NO_TEXT = "This is a picture, and a picture cannot be shown to you. No text was recognised in it."
+
+
+def with_second_reading(answer: dict, image: bytes) -> dict:
+    """Add what the line-by-line reading lost.  No text at all: the words
+    found alone are the text.  Otherwise the numbers it did not have are
+    named after it, since a lost number is what matters in a list."""
+    text = answer.get("text") or ""
+    if text.strip() and not looks_like_text(text):
+        text = ""
+    scattered = word_by_word(image)
+    if not looks_like_text(scattered):
+        scattered = ""
+    if not text.strip() and not scattered:
+        answer["text"] = ""
+        answer["readable"] = False
+        answer["note"] = NO_TEXT
+        return answer
+    if not scattered:
+        return answer
+    if not text.strip():
+        answer["text"] = scattered
+        answer["readable"] = True
+        answer["note"] = (
+            "This is a picture, and a picture cannot be shown to you. Only single words were recognised in it, "
+            "in no sure order, and they may contain mistakes; what else the picture shows is not known."
+        )
+        return answer
+    had = set(NUMBER.findall(text))
+    lost = [number for number in dict.fromkeys(NUMBER.findall(scattered)) if number not in had]
+    if lost:
+        answer["text"] = (
+            text.rstrip()
+            + "\n\nAlso recognised in the picture, read word by word (where they stand is not known): "
+            + ", ".join(lost[:40])
+        )
+    return answer
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.WARNING, stream=sys.stderr)
+    request = json.loads(sys.stdin.buffer.readline())
+    data = sys.stdin.buffer.read()
+    filename = str(request.get("filename") or "")
+    content_type = str(request.get("content_type") or "")
+    is_picture = attachments.kind_of(filename, content_type, data) == "image"
+    if is_picture:
+        data = enlarged(data)
+    answer = attachments.extract(
+        data,
+        filename=filename,
+        content_type=content_type,
+        charset=request.get("charset") or None,
+        page=int(request.get("page") or 1),
+    )
+    if is_picture and int(request.get("page") or 1) == 1:
+        answer = with_second_reading(answer, data)
+    sys.stdout.write(json.dumps(answer))
+
+
+if __name__ == "__main__":
+    main()

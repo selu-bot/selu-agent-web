@@ -1,0 +1,5 @@
+# Needed by the checks only; not installed in the image.
+PyYAML==6.0.2
+ruff==0.17.8
+# Writes the sample PDF of the document tests.
+pypdf==5.1.0

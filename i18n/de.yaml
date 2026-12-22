@@ -1,50 +1,77 @@
 agent:
   name: Web-Assistent
-  description: Automatisiert echte Browser-Aufgaben wie Recherche, Formulare und Buchungsabläufe.
-  long_description: Dieser Agent steuert einen echten Browser, navigiert Webseiten, füllt Formulare aus, vergleicht Optionen und führt mehrstufige Web-Ablaufe mit expliziten Nutzerbestätigungen aus.
+  description: "Liest und bedient Webseiten: Recherche, Formulare, Anmeldungen, Bilder und Dateien."
+  long_description: "Nutzt einen echten Browser, um Webseiten zu öffnen, Links zu folgen, Cookie-Banner zu schließen, Formulare auszufüllen, Bilder und Dokumente zu lesen und sich mit gespeicherten Anmeldungen anzumelden: Schritt für Schritt und mit deiner Bestätigung vor allem Endgültigen."
 
 capabilities:
   web-browser:
     tools:
       navigate:
-        display_name: Webseite öffnen
-        description: Navigiere zu einer URL und liefere einen aktuellen Seitensnapshot.
+        display_name: "Webseite öffnen"
+        description: "Öffnet eine Adresse und liefert die Seite mit ihren anklickbaren Elementen."
       get_page_snapshot:
-        display_name: Aktuelle Seite lesen
-        description: Liefert URL, Titel, interaktive Elemente und sichtbaren Text der aktuellen Seite.
+        display_name: "Aktuelle Seite lesen"
+        description: "Zeigt die aktuelle Seite: offenes Fenster zuerst, anklickbare Elemente, Bilder und Text, bei langen Seiten in Teilen."
+      find_on_page:
+        display_name: "Auf der Seite suchen"
+        description: "Sucht ein Wort oder Muster im ganzen Text der aktuellen Seite."
+      find_elements:
+        display_name: "Links und Schaltflächen finden"
+        description: "Listet die Links, Schaltflächen, Felder und Bilder der Seite auf, die zu einem Wort passen."
       click:
-        display_name: Element anklicken
-        description: Klicke ein Seitenelement per Index, Selektor oder Text.
+        display_name: "Element anklicken"
+        description: "Klickt ein Element an und sagt, was sich geändert hat oder warum der Klick nicht ging."
+      hover:
+        display_name: "Auf Element zeigen"
+        description: "Bewegt den Mauszeiger über ein Element, um ein Menü oder einen Hinweis zu öffnen."
       fill:
-        display_name: Feld ausfüllen
-        description: Schreibe Text in ein Eingabefeld oder eine Textarea.
+        display_name: "Feld ausfüllen"
+        description: "Schreibt Text in ein Feld."
       select_option:
-        display_name: Option wählen
-        description: Wähle eine Option in einem Dropdown/Select.
+        display_name: "Option wählen"
+        description: "Wählt eine Option in einer Auswahlliste."
       press_key:
-        display_name: Taste drücken
-        description: Drücke eine Tastaturtaste, optional nach Fokus auf ein Element.
+        display_name: "Taste drücken"
+        description: "Drückt eine Taste, auf Wunsch in einem bestimmten Element."
       scroll:
-        display_name: Seite scrollen
-        description: Scrolle nach oben oder unten, um weiteren Inhalt zu sehen.
+        display_name: "Seite scrollen"
+        description: "Scrollt nach oben, nach unten oder zu einem Element."
       go_back:
-        display_name: Zurückgehen
-        description: Gehe in der Browser-Historie zurück.
+        display_name: "Zurückgehen"
+        description: "Geht zur vorherigen Seite zurück."
       wait:
-        display_name: Auf Element warten
-        description: Warte, bis ein Selektor erscheint oder ein Timeout erreicht ist.
+        display_name: "Auf Inhalt warten"
+        description: "Wartet, bis ein Text oder ein Element erscheint."
+      read_document:
+        display_name: "Bild oder Datei lesen"
+        description: "Liest den Text in einem Bild, PDF oder anderen Dokument der Seite."
+      list_tabs:
+        display_name: "Tabs auflisten"
+        description: "Listet die offenen Tabs dieser Unterhaltung auf."
+      switch_tab:
+        display_name: "Tab wechseln"
+        description: "Wechselt zu einem anderen offenen Tab."
+      close_tab:
+        display_name: "Tab schließen"
+        description: "Schließt einen Tab."
+      sign_in:
+        display_name: "Anmelden"
+        description: "Meldet sich auf der offenen Seite mit der Anmeldung an, die du für diese Seite gespeichert hast."
+      forget_sessions:
+        display_name: "Sitzungen vergessen"
+        description: "Vergisst die Cookies und Anmeldungen, die der Browser für eine Seite oder für alle behalten hat."
       execute_javascript:
-        display_name: JavaScript ausführen
-        description: Führe benutzerdefiniertes JavaScript auf der aktuellen Seite aus (nur als letzte Option).
+        display_name: "JavaScript ausführen"
+        description: "Führt ein Skript auf der aktuellen Seite aus, als letztes Mittel."
       search:
-        display_name: Websuche
-        description: Suche im Web und gib strukturierte Ergebnisse zurück.
+        display_name: "Websuche"
+        description: "Sucht im Web und gibt strukturierte Ergebnisse zurück."
       save_state:
-        display_name: Sitzungszustand speichern
-        description: Speichere Schlüssel-Wert-Zustand für Kontinuität über mehrere Nachrichten.
+        display_name: "Notiz speichern"
+        description: "Merkt sich einen Wert für eine lange Aufgabe dieser Unterhaltung."
       load_state:
-        display_name: Sitzungszustand laden
-        description: Lade den zuvor gespeicherten Sitzungszustand.
+        display_name: "Notizen laden"
+        description: "Gibt die in dieser Unterhaltung gespeicherten Notizen zurück."
     credentials:
       SERPAPI_API_KEY:
         label: "SerpAPI-Schlüssel"
@@ -52,9 +79,48 @@ capabilities:
       BRAVE_SEARCH_API_KEY:
         label: "Brave-Search-Schlüssel"
         description: "Ein Schlüssel von brave.com/search/api, mit dem die Websuche zuverlässiger wird. Sind beide Suchschlüssel eingetragen, wechseln sich die Dienste ab."
+      COOKIE_BANNERS:
+        label: "Cookie-Banner"
+        description: "Leer lassen, damit Cookie- und Einwilligungsbanner automatisch geschlossen werden: abgelehnt, wo das Banner das anbietet, sonst angenommen. Mit refuse werden sie nur geschlossen, wenn sie sich ablehnen lassen. Mit off bleiben sie dem Selu überlassen."
+      REMEMBER_SESSIONS:
+        label: "Sitzungen behalten"
+        description: "Leer lassen, damit Cookies und Anmeldungen jeder Person verschlüsselt in ihrem eigenen Speicher bleiben und eine Anmeldung über eine Unterhaltung hinaus hält. Mit off beginnt der Browser jedes Mal leer; was behalten wurde, wird gelöscht."
+      SAVED_SIGN_INS:
+        label: "Gespeicherte Anmeldungen"
+        description: "Leer lassen, damit jede Person Anmeldungen für Seiten speichern kann, die der Selu dann nutzt, ohne das Passwort zu sehen. Mit off wird das abgeschaltet."
+      MAX_FILE_MB:
+        label: "Größte lesbare Datei (MB)"
+        description: "Größere Bilder und Dokumente werden nicht geholt. Leer lassen für 20; höchstens 35."
+      SIGN_IN_1_SITE:
+        label: "Anmeldung 1: Seite"
+        description: "Die Seite, für die diese Anmeldung gilt, zum Beispiel example.com. Sie wird nur auf Seiten dieser Adresse eingetippt."
+      SIGN_IN_1_USER:
+        label: "Anmeldung 1: Benutzername"
+        description: "Dein Benutzername oder deine E-Mail-Adresse auf dieser Seite."
+      SIGN_IN_1_PASSWORD:
+        label: "Anmeldung 1: Passwort"
+        description: "Dein Passwort auf dieser Seite. Der Selu meldet sich damit an, sieht es aber nie, und es erscheint in keiner Unterhaltung."
+      SIGN_IN_2_SITE:
+        label: "Anmeldung 2: Seite"
+        description: "Eine zweite Seite, zum Beispiel example.org."
+      SIGN_IN_2_USER:
+        label: "Anmeldung 2: Benutzername"
+        description: "Dein Benutzername oder deine E-Mail-Adresse auf der zweiten Seite."
+      SIGN_IN_2_PASSWORD:
+        label: "Anmeldung 2: Passwort"
+        description: "Dein Passwort auf der zweiten Seite."
+      SIGN_IN_3_SITE:
+        label: "Anmeldung 3: Seite"
+        description: "Eine dritte Seite."
+      SIGN_IN_3_USER:
+        label: "Anmeldung 3: Benutzername"
+        description: "Dein Benutzername oder deine E-Mail-Adresse auf der dritten Seite."
+      SIGN_IN_3_PASSWORD:
+        label: "Anmeldung 3: Passwort"
+        description: "Dein Passwort auf der dritten Seite."
 
 approval:
   tools:
     web-browser__execute_javascript:
       label: JavaScript ausführen
-      message: Ich möchte einen benutzerdefinierten JavaScript-Code auf der aktüllen Seite ausführen.
+      message: Ich möchte ein eigenes JavaScript auf der aktuellen Seite ausführen.

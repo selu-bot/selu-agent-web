@@ -1,4 +1,14 @@
-grpcio>=1.60.0,<2
-grpcio-tools>=1.60.0,<2
-protobuf>=4.25.0,<5
-playwright>=1.49.0,<2
+grpcio==1.70.0
+protobuf==5.29.3
+# The browser.  The version fixes which Firefox build is installed.
+playwright==1.52.0
+# The key of the person's private store (remembered sessions).
+cryptography==51.0.1
+# Reading pictures and files from a page: PDF text and pages (pdfium),
+# Excel workbooks, calendar files.
+pypdfium2==5.16.0
+openpyxl==3.1.5
+icalendar==6.1.0
+# Enlarges a small picture before its text is recognised (and draws the
+# sample pictures of the tests).
+Pillow==11.1.0

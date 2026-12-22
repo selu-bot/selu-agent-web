@@ -13,6 +13,15 @@ service Capability {
 
   // Liveness check — orchestrator polls until ready before first Invoke
   rpc Healthcheck(HealthRequest) returns (HealthResponse);
+
+  // Upload an orchestrator-managed artifact into the capability so a tool
+  // can consume it by capability-scoped artifact ID.
+  rpc UploadInputArtifact(stream UploadInputArtifactChunk)
+      returns (UploadInputArtifactResponse);
+
+  // Download a capability-scoped artifact produced by a tool invocation.
+  rpc DownloadOutputArtifact(DownloadOutputArtifactRequest)
+      returns (stream ArtifactChunk);
 }
 
 message InvokeRequest {
@@ -37,6 +46,14 @@ message InvokeRequest {
   // to isolate state per thread, so multiple threads sharing one container
   // don't interfere with each other.
   string thread_id = 6;
+
+  // JSON-encoded things the orchestrator tells the container about this
+  // call. Empty unless the manifest opted into something that needs it.
+  //   "store": { "path": "/store", "key": "<base64, 32 bytes>" }
+  //       with `store.enabled: true`: where this person's private store is
+  //       mounted and the key to encrypt it with. The key is derived for
+  //       this person and capability alone and is only ever sent here.
+  bytes context_json = 7;
 }
 
 message InvokeResponse {
@@ -63,4 +80,31 @@ message HealthRequest {}
 message HealthResponse {
   bool ready = 1;
   string message = 2;
+}
+
+message UploadInputArtifactChunk {
+  // Required on first chunk; optional for subsequent chunks.
+  string filename = 1;
+  string mime_type = 2;
+  bytes data = 3;
+}
+
+message UploadInputArtifactResponse {
+  // Capability-scoped artifact ID (opaque to orchestrator).
+  string capability_artifact_id = 1;
+  uint64 size_bytes = 2;
+  string error = 3;
+}
+
+message DownloadOutputArtifactRequest {
+  string capability_artifact_id = 1;
+}
+
+message ArtifactChunk {
+  bytes data = 1;
+  // Set on first chunk when available.
+  string filename = 2;
+  string mime_type = 3;
+  bool done = 4;
+  string error = 5;
 }

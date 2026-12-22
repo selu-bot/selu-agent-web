@@ -1,0 +1,24 @@
+name: Test
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Builds the capability's image and runs format, lint and every test
+      # inside it.  The web pages, the sign-in form and Selu's proxy are
+      # stand-ins served by the tests: no account, no page of anybody else.
+      - name: Run checks
+        run: scripts/test.sh

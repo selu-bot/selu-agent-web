@@ -20,6 +20,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # -- Nothing is released that does not pass its tests --
+
+      - name: Run tests
+        run: scripts/test.sh
+
       # -- Prepare metadata --
 
       - name: Lowercase image name
@@ -118,7 +123,7 @@ jobs:
             {
               "id": "web",
               "name": "Web Assistant",
-              "description": "Browse and automate websites — research, book, fill forms.",
+              "description": "Reads and uses websites: research, forms, sign-ins, pictures and files.",
               "version": "${{ steps.version.outputs.version }}",
               "author": "Selu Team",
               "archive_url": "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/agent.tar.gz",

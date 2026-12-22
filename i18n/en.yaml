@@ -1,50 +1,77 @@
 agent:
   name: Web Assistant
-  description: Automates real browser tasks like research, forms, and booking flows.
-  long_description: This agent controls a real browser to navigate websites, fill forms, compare options, and complete multi-step web workflows with explicit user confirmations.
+  description: "Reads and uses websites: research, forms, sign-ins, pictures and files."
+  long_description: "Uses a real browser to open websites, follow links, close cookie banners, fill forms, read pictures and documents, and sign in with sign-ins you saved, step by step and with your confirmation before anything final."
 
 capabilities:
   web-browser:
     tools:
       navigate:
-        display_name: Open website
-        description: Navigate the browser to a URL and return a fresh page snapshot.
+        display_name: "Open website"
+        description: "Opens an address and returns the page with its clickable elements."
       get_page_snapshot:
-        display_name: Read current page
-        description: Return URL, title, interactive elements, and visible text from the current page.
+        display_name: "Read current page"
+        description: "Shows the current page: open layer first, clickable elements, pictures and text, in parts for long pages."
+      find_on_page:
+        display_name: "Find on page"
+        description: "Looks for a word or pattern in the whole text of the current page."
+      find_elements:
+        display_name: "Find links and buttons"
+        description: "Lists the links, buttons, fields and pictures of the page that match a word."
       click:
-        display_name: Click element
-        description: Click a page element by index, selector, or text.
+        display_name: "Click element"
+        description: "Clicks an element and says what changed, or why the click failed."
+      hover:
+        display_name: "Point at element"
+        description: "Moves the pointer over an element to open a menu or hint."
       fill:
-        display_name: Fill field
-        description: Type text into an input or textarea field.
+        display_name: "Fill field"
+        description: "Types text into a field."
       select_option:
-        display_name: Select option
-        description: Choose an option in a dropdown/select element.
+        display_name: "Select option"
+        description: "Chooses an option of a dropdown."
       press_key:
-        display_name: Press key
-        description: Press a keyboard key, optionally after focusing an element.
+        display_name: "Press key"
+        description: "Presses a key, in an element if one is named."
       scroll:
-        display_name: Scroll page
-        description: Scroll up or down to reveal more page content.
+        display_name: "Scroll page"
+        description: "Scrolls up, down or to an element."
       go_back:
-        display_name: Go back
-        description: Navigate back in browser history.
+        display_name: "Go back"
+        description: "Goes back to the previous page."
       wait:
-        display_name: Wait for element
-        description: Wait until a selector appears or timeout is reached.
+        display_name: "Wait for content"
+        description: "Waits until a text or an element shows up."
+      read_document:
+        display_name: "Read picture or file"
+        description: "Reads the text in a picture, PDF or other document from the page."
+      list_tabs:
+        display_name: "List tabs"
+        description: "Lists the open tabs of this conversation."
+      switch_tab:
+        display_name: "Switch tab"
+        description: "Goes to another open tab."
+      close_tab:
+        display_name: "Close tab"
+        description: "Closes a tab."
+      sign_in:
+        display_name: "Sign in"
+        description: "Signs in on the open page with the sign-in you saved for this site."
+      forget_sessions:
+        display_name: "Forget sessions"
+        description: "Forgets the cookies and sign-ins the browser remembers for one site or for all."
       execute_javascript:
-        display_name: Execute JavaScript
-        description: Run custom JavaScript on the current page as a last resort.
+        display_name: "Execute JavaScript"
+        description: "Runs a script on the current page, as a last resort."
       search:
-        display_name: Search web
-        description: Search the web and return structured results.
+        display_name: "Search web"
+        description: "Searches the web and returns structured results."
       save_state:
-        display_name: Save session state
-        description: Persist key-value state for continuity across messages.
+        display_name: "Save a note"
+        description: "Notes a value for a long task of this conversation."
       load_state:
-        display_name: Load session state
-        description: Load all previously saved session state.
+        display_name: "Load notes"
+        description: "Returns the notes saved in this conversation."
     credentials:
       SERPAPI_API_KEY:
         label: "SerpAPI key"
@@ -52,6 +79,45 @@ capabilities:
       BRAVE_SEARCH_API_KEY:
         label: "Brave Search key"
         description: "A key from brave.com/search/api that makes web search more reliable. With both search keys set, the two services take turns."
+      COOKIE_BANNERS:
+        label: "Cookie banners"
+        description: "Leave empty to close cookie and consent banners automatically: refused where the banner offers that, accepted otherwise. Enter refuse to close them only when they can be refused. Enter off to leave them to the Selu."
+      REMEMBER_SESSIONS:
+        label: "Remember sessions"
+        description: "Leave empty to keep each person's cookies and sign-ins, encrypted in their own store, so a sign-in lasts beyond one conversation. Enter off to start every time with an empty browser; what was kept is deleted."
+      SAVED_SIGN_INS:
+        label: "Saved sign-ins"
+        description: "Leave empty to let each person save sign-ins for sites, which the Selu then uses without seeing the password. Enter off to switch that off."
+      MAX_FILE_MB:
+        label: "Largest file to read (MB)"
+        description: "Pictures and documents larger than this are not fetched. Leave empty for 20; at most 35."
+      SIGN_IN_1_SITE:
+        label: "Sign-in 1: site"
+        description: "The site this sign-in is for, for example example.com. It is typed only into pages of this site."
+      SIGN_IN_1_USER:
+        label: "Sign-in 1: user name"
+        description: "Your user name or email address on that site."
+      SIGN_IN_1_PASSWORD:
+        label: "Sign-in 1: password"
+        description: "Your password on that site. The Selu uses it to sign in but never sees it, and it never appears in a conversation."
+      SIGN_IN_2_SITE:
+        label: "Sign-in 2: site"
+        description: "A second site, for example example.org."
+      SIGN_IN_2_USER:
+        label: "Sign-in 2: user name"
+        description: "Your user name or email address on the second site."
+      SIGN_IN_2_PASSWORD:
+        label: "Sign-in 2: password"
+        description: "Your password on the second site."
+      SIGN_IN_3_SITE:
+        label: "Sign-in 3: site"
+        description: "A third site."
+      SIGN_IN_3_USER:
+        label: "Sign-in 3: user name"
+        description: "Your user name or email address on the third site."
+      SIGN_IN_3_PASSWORD:
+        label: "Sign-in 3: password"
+        description: "Your password on the third site."
 
 approval:
   tools:

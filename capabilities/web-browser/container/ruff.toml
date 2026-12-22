@@ -1,0 +1,9 @@
+line-length = 120
+target-version = "py312"
+extend-exclude = ["capability_pb2.py", "capability_pb2_grpc.py"]
+
+[lint]
+select = ["E", "F", "W", "B"]
+# E501: the formatter keeps code within the line length; what is left over
+# are sentences for the model and page scripts written as strings.
+ignore = ["B904", "E501"]

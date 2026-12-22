@@ -1,10 +1,10 @@
-# ---- Stage 1: Build gRPC stubs from proto ----
-FROM python:3.12-slim AS builder
+# Stage 1: Build — compile protobuf stubs
+FROM python:3.12-slim-bookworm AS builder
 
 WORKDIR /build
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY requirements-build.txt ./
+RUN pip install --no-cache-dir -r requirements-build.txt
 
 COPY capability.proto .
 RUN python -m grpc_tools.protoc \
@@ -13,41 +13,45 @@ RUN python -m grpc_tools.protoc \
     --grpc_python_out=. \
     capability.proto
 
-# ---- Stage 2: Runtime with Playwright + Firefox ----
-# No platform constraint — runs natively on both amd64 and arm64.
-# Firefox is available on all Playwright-supported architectures and avoids
-# the bot-detection issues that plague headless Chromium.
-FROM mcr.microsoft.com/playwright/python:v1.52.0-noble
+# Stage 2: Runtime — Python, Firefox and text recognition, nothing else.
+# Firefox runs natively on amd64 and arm64 and is let in where headless
+# Chromium is taken for a robot.
+FROM python:3.12-slim-bookworm
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 
 WORKDIR /app
 
-# Install Python dependencies (playwright is already in the base image,
-# but we pin our version via requirements.txt)
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Install Firefox with system-level dependencies (fonts, libs).
-RUN playwright install --with-deps firefox
+# Firefox with the libraries and fonts it needs.  tesseract reads the text
+# in pictures and scanned pages (read_document) with its German model,
+# which reads English as well; it is run as a program, on a picture it is
+# handed.  The server mounts the person's private store over /store; a
+# fresh volume takes the owner of the directory it is mounted over, so it
+# has to be there and belong to the user the container runs as.
+RUN playwright install --with-deps firefox \
+    && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-deu \
+    # The model that guesses how a page is turned: never asked for.
+    && rm -f /usr/share/tesseract-ocr/*/tessdata/osd.traineddata \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir /store && chown 1000:1000 /store
 
 # Copy generated gRPC stubs from builder
 COPY --from=builder /build/capability_pb2.py /build/capability_pb2_grpc.py ./
 
 # Copy application code
-COPY server.py .
+COPY attachments.py browser.py consent.py pagejs.py pictures.py reader.py render.py search.py sessions.py tools.py server.py ./
 
-# Create a non-root user matching Selu's expectations (UID 1000)
-# The Playwright base image may already have a user with UID 1000;
-# if so we just use it.
-RUN id -u 1000 2>/dev/null || useradd --uid 1000 --create-home selu
-
-# Writable home for Firefox profile, caches, and runtime state.
-# The orchestrator may mount the root filesystem read-only; the home
-# directory must be writable for Firefox to start.
+# Writable home for the Firefox profile, caches and downloads: the server
+# mounts the root file system read-only.
 ENV HOME=/home/browser
 RUN mkdir -p /home/browser/.browser-runtime && chown -R 1000:1000 /home/browser
 VOLUME /home/browser
 
-# gRPC port
 EXPOSE 50051
 
 USER 1000:1000

@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+*_pb2*.py
+.ruff_cache/
+tests/
+requirements-dev.txt
+ruff.toml
