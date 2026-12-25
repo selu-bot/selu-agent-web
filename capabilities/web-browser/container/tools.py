@@ -464,6 +464,8 @@ def reason_of(text: str) -> str:
         "NS_ERROR_UNKNOWN_HOST": "there is no site with this name",
         "NS_ERROR_CONNECTION_REFUSED": "the site refused the connection",
         "NS_ERROR_NET_TIMEOUT": "the site did not answer",
+        "NS_ERROR_NET_EMPTY_RESPONSE": "the site closed the connection without an answer",
+        "NS_ERROR_NET_RESET": "the site closed the connection without an answer",
         "NS_ERROR_PROXY_CONNECTION_REFUSED": "this Selu does not let the browser reach that site",
         "NS_ERROR_PROXY_FORBIDDEN": "this Selu does not let the browser reach that site",
         "SSL_ERROR": "the site's secure connection failed",

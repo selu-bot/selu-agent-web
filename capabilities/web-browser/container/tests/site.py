@@ -265,6 +265,69 @@ PAGES = {
 }
 
 
+# What a link in a mail leads to: a counter that passes the visitor on, a
+# page that forwards after a moment, an order behind two parameters, a file
+# that is handed over as a download, an account behind a sign-in.
+OFFER = page(
+    "Sommerfest 2027",
+    "<h1>Sommerfest 2027</h1><p>Das Sommerfest findet am 12. Juni 2027 auf dem Vereinsgelände statt.</p>"
+    "<p>Anmeldung bis zum 1. Juni im Vereinsheim.</p><a href='/'>Start</a>",
+)
+FORWARDING = (
+    "<h1>Sie werden weitergeleitet</h1><p>Sie verlassen den Rundbrief und werden gleich zur gewünschten Seite "
+    "gebracht. Falls nichts geschieht, folgen Sie bitte diesem Link.</p><a href='/m/angebot'>Zur Seite</a>"
+)
+MAIL_HOPS = {
+    "/m/klick": "/m/klick/2?id=r7&utm_source=rundbrief",
+    "/m/klick/2": "/m/klick/3?id=r7",
+    "/m/klick/3": "/m/angebot",
+    "/m/klick-datei": "/m/rechnung?nr=4711",
+    "/m/konto": "/login?next=/m/konto",
+    "/m/kreis": "/m/kreis/2",
+    "/m/kreis/2": "/m/kreis",
+}
+
+
+def mail_link(path: str, query: str) -> tuple[int, str, bytes, dict] | None:
+    """What the stand-in site sends for an address as a mail carries it."""
+    html = "text/html; charset=utf-8"
+    asked = parse_qs(query)
+    if path in MAIL_HOPS:
+        return 302, "text/html", b"", {"Location": MAIL_HOPS[path]}
+    if path == "/m/angebot":
+        return 200, html, OFFER, {}
+    if path == "/m/weiter-meta":
+        seconds = asked.get("s", ["1"])[0]
+        return (
+            200,
+            html,
+            page("Weiterleitung", FORWARDING, f"<meta http-equiv='refresh' content='{seconds};url=/m/angebot'>"),
+            {},
+        )
+    if path == "/m/weiter-skript":
+        ms = asked.get("ms", ["1000"])[0]
+        script = f"<script>setTimeout(() => {{ location.replace('/m/angebot'); }}, {ms});</script>"
+        return 200, html, page("Weiterleitung", FORWARDING + script), {}
+    if path == "/m/bestellung":
+        # Found only when both parameters arrive as they were written.
+        if asked.get("nr") == ["4711"] and asked.get("kunde") == ["88"]:
+            return (
+                200,
+                html,
+                page("Bestellung 4711", "<h1>Bestellung 4711</h1><p>Kundin 88: zwei Karten, bezahlt.</p>"),
+                {},
+            )
+        return 404, html, page("Nicht gefunden", "<h1>404</h1><p>Diese Bestellung gibt es nicht.</p>"), {}
+    if path == "/m/rechnung":
+        body = pdf(["Rechnung 4711", "Zwei Karten Sommerfest", "Betrag: 24,00 Euro"])
+        return 200, "application/pdf", body, {"Content-Disposition": 'attachment; filename="rechnung-4711.pdf"'}
+    if path.startswith("/m/abgewiesen/"):
+        status = int(path.rsplit("/", 1)[1])
+        headers = {"Proxy-Authenticate": 'Basic realm="tor"'} if status == 407 else {}
+        return status, html, page("Abgewiesen", "<h1>Kein Zutritt</h1>"), headers
+    return None
+
+
 def small_table() -> bytes:
     """A table of numbers as a club's slider shows it: 384x480, see-through
     corners, letters ten pixels high."""
@@ -373,7 +436,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header(key, value)
         self.end_headers()
         if self.command != "HEAD":
-            self.wfile.write(body)
+            try:
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError):
+                # The visitor gave up waiting.
+                pass
 
     def _cookies(self) -> dict:
         found = {}
@@ -388,9 +455,16 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = parsed.path
         task_page = tasks.answer(path, parsed.query, self._cookies())
+        mail_page = mail_link(path, parsed.query)
         if task_page is not None:
             status, content_type, body, headers = task_page
             self._send(status, content_type, body, headers)
+        elif mail_page is not None:
+            status, content_type, body, headers = mail_page
+            self._send(status, content_type, body, headers)
+        elif path == "/m/stumm":
+            # The connection is taken and closed without a word.
+            self.close_connection = True
         elif path == "/member":
             if self._cookies().get("session") != "ok-" + USER:
                 self._send(302, "text/html", b"", {"Location": "/login"})
@@ -520,7 +594,19 @@ class ProxyHandler(BaseHTTPRequestHandler):
         expected = "Basic " + base64.b64encode(f"{PROXY_USER}:{PROXY_PASSWORD}".encode()).decode()
         self.server.methods.append(self.command)  # type: ignore[attr-defined]
         if self.headers.get("Proxy-Authorization") == expected:
-            return True
+            host = (
+                urlparse("//" + self.path).hostname if self.command == "CONNECT" else urlparse(self.path).hostname
+            ) or ""
+            if host not in self.server.refused:  # type: ignore[attr-defined]
+                return True
+            # A site this Selu does not let its skills reach.
+            body = b"<html><body><h1>403 Forbidden</h1></body></html>"
+            self.send_response(403)
+            self.send_header("Content-Type", "text/html")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return False
         self.send_response(407)
         self.send_header("Proxy-Authenticate", 'Basic realm="selu"')
         self.send_header("Content-Length", "0")
@@ -587,12 +673,16 @@ class Proxy:
         self.server.site_port = site_port  # type: ignore[attr-defined]
         self.server.through = []  # type: ignore[attr-defined]
         self.server.methods = []  # type: ignore[attr-defined]
+        self.server.refused = set()  # type: ignore[attr-defined]
         self.port = self.server.server_address[1]
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
     @property
     def through(self) -> list:
         return self.server.through  # type: ignore[attr-defined]
+
+    def refuse(self, host: str) -> None:
+        self.server.refused.add(host)  # type: ignore[attr-defined]
 
     def stop(self) -> None:
         self.server.shutdown()

@@ -885,3 +885,26 @@ READ = r"""
   };
 }
 """
+
+# Whether the page is about to send the browser elsewhere: by a refresh
+# line in its head (`seconds` until then), or, when it shows little, by a
+# script of its own that sets the address (`seconds` not known).
+FORWARDS = r"""() => {
+  const here = location.href.split('#')[0];
+  for (const meta of document.querySelectorAll('meta[http-equiv]')) {
+    if ((meta.getAttribute('http-equiv') || '').toLowerCase() !== 'refresh') continue;
+    const found = /^\s*(\d+(?:\.\d+)?)\s*[;,]\s*(?:url\s*=\s*)?['"]?([^'"]+)/i.exec(meta.getAttribute('content') || '');
+    if (!found) continue;
+    let to;
+    try { to = new URL(found[2].trim(), location.href).href.split('#')[0]; } catch (e) { continue; }
+    if (to !== here) return { seconds: parseFloat(found[1]) };
+  }
+  const shown = document.body ? document.body.innerText.trim().length : 0;
+  if (shown < 600) {
+    for (const script of document.scripts) {
+      if (script.src) continue;
+      if (/\blocation(\.href)?\s*=[^=]|\blocation\.(replace|assign)\s*\(/.test(script.textContent || '')) return { seconds: null };
+    }
+  }
+  return null;
+}"""

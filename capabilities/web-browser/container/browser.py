@@ -40,6 +40,12 @@ MAX_TABS = 6
 THREAD_IDLE_SECONDS = 45 * 60
 SAVE_EVERY_SECONDS = 3
 FRAME_TIMEOUT = 8
+# A site that has sent nothing after this time is not answering.
+NAVIGATION_MS = 30_000
+# A page that says it forwards within this time is waited for; one whose
+# script may forward (it shows little and sets the address) for the second.
+FORWARD_AT_MOST_S = 8
+FORWARD_WAIT_MS = 4000
 # Once a page's document has arrived, its scripts should be running within
 # this time.  One that takes longer is hanging, not slow (see `Browser.go`).
 STALL_MS = 12_000
@@ -815,7 +821,19 @@ class Browser:
             thread = await self.thread(thread_id)
             page = thread.page()
             assert page is not None
-            response = await page.goto(url, wait_until="commit")
+            try:
+                response = await page.goto(url, wait_until="commit", timeout=NAVIGATION_MS)
+            except PlaywrightError as exc:
+                if "interrupted by another navigation" not in str(exc):
+                    raise
+                # The error page of an address that failed just before was
+                # still coming in; once it is there, this one is opened.
+                try:
+                    await page.wait_for_load_state("domcontentloaded", timeout=3000)
+                except PlaywrightError:
+                    pass
+                await asyncio.sleep(0.3)
+                response = await page.goto(url, wait_until="commit", timeout=NAVIGATION_MS)
             kind = ""
             if response is not None:
                 kind = (response.headers.get("content-type") or "").split(";")[0].strip().lower()
@@ -837,6 +855,35 @@ class Browser:
                 pass
             return thread, page, response, "again" if fresh_start else ""
         raise AssertionError("unreachable")
+
+    async def forwarded(self, page: Page) -> bool:
+        """Wait for a page that only passes the visitor on, as the pages
+        behind the links of a mail do: after a moment it sends the browser
+        to the page that was meant.  True when the tab has gone on."""
+        went = False
+        for _ in range(3):
+            before = page.url.split("#")[0]
+            try:
+                plan = await page.evaluate(pagejs.FORWARDS)
+            except Exception:
+                break
+            if not plan:
+                break
+            seconds = plan.get("seconds")
+            if seconds is not None and seconds > FORWARD_AT_MOST_S:
+                # A page that renews itself now and then is a page to read.
+                break
+            try:
+                await page.wait_for_url(
+                    lambda address, before=before: address.split("#")[0] != before,
+                    wait_until="commit",
+                    timeout=FORWARD_WAIT_MS if seconds is None else int(seconds * 1000) + 3000,
+                )
+            except PlaywrightError:
+                break
+            await self.settle(page, 4000, loaded=True)
+            went = True
+        return went
 
     async def _restore_origin(self, origin: str, items: list) -> bool:
         """Put a site's local storage back without asking the site for

@@ -28,6 +28,7 @@ import render
 import search as search_services
 import sessions
 import tools
+import browser as browser_module
 from browser import PAGE_TYPES, Stale, View
 from tools import Call, as_int, failed
 
@@ -112,15 +113,65 @@ def address_of(raw: str) -> str:
     return url
 
 
+def as_meant(raw: str) -> str:
+    """An address without what a mail put around it: blanks, the angle
+    brackets or quotes it stood in, and `&amp;` between its parameters,
+    which is how the source of a mail writes `&`."""
+    url = raw.strip()
+    if url.startswith("<"):
+        url = url[1:]
+    url = url.rstrip(">").strip()
+    if len(url) > 1 and url[0] == url[-1] and url[0] in "\"'":
+        url = url[1:-1].strip()
+    head, mark, query = url.partition("?")
+    if "&amp;" in query:
+        url = head + mark + query.replace("&amp;", "&")
+    return url
+
+
+def without_sentence_end(url: str) -> str:
+    """The address without the full stop, comma or closing bracket of the
+    sentence it stood in, or "" when it ends in none.  A closing bracket
+    that has its opening one in the address belongs to it."""
+    end = len(url)
+    while end:
+        last = url[end - 1]
+        if last in ".,;:!?'\"":
+            end -= 1
+        elif last in ")]" and url[:end].count(last) > url[:end].count("(" if last == ")" else "["):
+            end -= 1
+        else:
+            break
+    return url[:end] if end < len(url) else ""
+
+
+NOT_A_PAGE = {
+    "mailto": (
+        "This is a mail address, not a web page: there is nothing to open.",
+        "Name the address to the person; writing to it is the work of a skill that sends mail.",
+    ),
+    "tel": (
+        "This is a telephone number, not a web page: there is nothing to open.",
+        "Name the number to the person.",
+    ),
+    "sms": (
+        "This is a telephone number, not a web page: there is nothing to open.",
+        "Name the number to the person.",
+    ),
+}
+
+
 async def read(call: Call, args: dict) -> dict:
     opens = args.get("open")
     if opens:
         if isinstance(opens, str):
             opens = [item for item in re.split(r"[,\s]+", opens) if item]
         return await open_each(call, [str(item).strip().strip("[]") for item in opens])
-    url = str(args.get("url") or "").strip()
+    url = as_meant(str(args.get("url") or ""))
     ref = str(args.get("ref") or "").strip().strip("[]")
     part = max(1, as_int(args.get("part"), 1))
+    if url.split(":")[0].lower() in NOT_A_PAGE:
+        return failed(*NOT_A_PAGE[url.split(":")[0].lower()])
     if args.get("download") or args.get("as_file"):
         # A download a click started, or a file handed over as it is.
         got = await tools.prepare_document(call, args)
@@ -159,6 +210,21 @@ async def read(call: Call, args: dict) -> dict:
     )
     if not url.lower().startswith(("http://", "https://")):
         return failed("Only http and https addresses can be opened.")
+    answer = await open_address(call, url, part, args)
+    shorter = without_sentence_end(url)
+    if shorter and answer.get("obstacle") == "not_found":
+        # Copied out of a sentence, an address takes the sentence's end along.
+        again = await open_address(call, shorter, part, args)
+        if "_file" in again or (again.get("status") == "ok" and not again.get("obstacle")):
+            again["happened"] = (
+                f"There is no page at the address as it was given; its end ({url[len(shorter) :]}) was not part "
+                f"of the address, and this is {shorter}. " + again.get("happened", "")
+            ).strip()
+            return again
+    return answer
+
+
+async def open_address(call: Call, url: str, part: int, args: dict) -> dict:
     if FILE_ENDINGS.search(urlparse(url).path):
         return await document(call, url, as_int(args.get("page"), part))
     return await open_page(call, url, part, as_int(args.get("page"), 1))
@@ -178,7 +244,12 @@ async def open_page(call: Call, url: str, part: int, file_page: int) -> dict:
         if how == "again":
             happened.append(tools.OPENED_AGAIN)
     except PlaywrightTimeout:
-        happened.append("The site did not answer in 30 seconds; this is what is there so far.")
+        # Nothing has come: what the tab shows is the page from before.
+        return failed(
+            f"{url} did not answer within {browser_module.NAVIGATION_MS // 1000} seconds: the site is down or very slow.",
+            "Try once more later in this task; meanwhile look for the information elsewhere, or tell the person "
+            "the address so they can open it themselves.",
+        )
     except PlaywrightError as exc:
         text = str(exc)
         if "download" in text.lower():
@@ -192,6 +263,10 @@ async def open_page(call: Call, url: str, part: int, file_page: int) -> dict:
             )
         return await without_browser(call, url, tools.reason_of(text))
     await call.browser.settle(call.page, 4000, loaded=True)
+    if await call.browser.forwarded(call.page):
+        # What is read is the page it was passed on to, not the one that answered first.
+        status = None
+        happened.append("The address passed the visitor on to another one after a moment; that page is read here.")
     await call.browser.claim_new_tabs(call.thread)
     view = await call.look()
     view, consent_note = await call.tidy_up(view)
