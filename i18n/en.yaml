@@ -15,6 +15,9 @@ capabilities:
       find:
         display_name: "Find on page"
         description: "Looks for a word or pattern in the whole page and lists matching links, buttons, fields and pictures."
+      show_pictures:
+        display_name: "Show pictures"
+        description: "Fetches pictures from a page and shows them in the conversation."
       search:
         display_name: "Search the web"
         description: "Searches the web and reads the first results along."

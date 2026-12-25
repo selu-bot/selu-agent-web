@@ -98,6 +98,50 @@ def read(data: bytes, filename: str, content_type: str, page: int, see: bool = F
     return answer
 
 
+def for_the_person(data: bytes) -> dict:
+    """A picture from the web as it is handed to the person, made in a
+    process of its own that gets the bytes and nothing else: `ok`,
+    `media_type`, `data` (base64), `width`, `height`, or `ok` false and
+    `problem`."""
+    env = {
+        "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
+        "PYTHONIOENCODING": "utf-8",
+        "PYTHONDONTWRITEBYTECODE": "1",
+    }
+    here = os.path.dirname(os.path.abspath(__file__))
+    with _READING:
+        process = subprocess.Popen(
+            [sys.executable, os.path.join(here, "pictures.py")],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=env,
+            cwd=here,
+            start_new_session=True,
+        )
+        try:
+            out, err = process.communicate(json.dumps({"hand_over": True}).encode("utf-8") + b"\n" + data, timeout=30)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except OSError:
+                process.kill()
+            process.communicate()
+            return {"ok": False, "problem": "Preparing this picture took too long and was stopped."}
+    if err.strip():
+        log.warning("for_the_person: %s", err.decode("utf-8", "replace").strip()[-300:])
+    try:
+        if process.returncode != 0:
+            raise ValueError(f"exit code {process.returncode}")
+        answer = json.loads(out)
+        if not isinstance(answer, dict) or "ok" not in answer:
+            raise ValueError("not a result")
+    except ValueError as exc:
+        log.warning("for_the_person: preparing a picture failed (%s)", exc)
+        return {"ok": False, "problem": "This picture is damaged and could not be opened."}
+    return answer
+
+
 class Shelf:
     """Files a tool fetched, until the server has collected them."""
 

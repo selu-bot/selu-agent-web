@@ -17,7 +17,7 @@ sharing:
 store:
   enabled: true
 
-# Eleven tools with clear jobs (22 before 0.4.0).  The detailed ones of
+# Twelve tools with clear jobs (22 before 0.4.0; show_pictures since 0.5.0).  The detailed ones of
 # before are still answered by the container, so a conversation that began
 # with them goes on; they are no longer offered.
 #
@@ -130,6 +130,42 @@ tools:
           description: "How many elements to list at most. Default 60, at most 100."
       required: []
     # risk: reads the open page only; for Jan to review
+    risk: read
+    recommended_policy: allow
+
+  - name: show_pictures
+    description: >
+      Show the person pictures from the web: the pictures themselves, in
+      the conversation, under your reply. Use it whenever the person asks
+      to see pictures, photos or images of something ("show me", "with
+      pictures", "zeig mir Bilder"): do not answer such a request with
+      descriptions, addresses or links, and do not put the pictures into
+      a document unless a document was asked for. refs: references of
+      pictures on the open page (read shows them, find with kind=picture
+      lists them with size, description and address); urls: addresses of
+      pictures. At most 8 per call; choose the ones that fit what was
+      asked, by their description and size, and leave out logos, icons
+      and advertising. Each picture is fetched, checked to be a real
+      picture, made smaller when it is large, and handed over as a file.
+      The result names each file with what it shows and where it is
+      from, and its artifact_id: pass that under attachments to a tool
+      of another skill to send or mail the picture.
+    input_schema:
+      type: object
+      properties:
+        refs:
+          type: array
+          items:
+            type: string
+          description: "References of pictures on the open page, e.g. ['e70','e71']."
+        urls:
+          type: array
+          items:
+            type: string
+          description: "Addresses of pictures, e.g. ['https://www.example.com/img/cake.jpg']."
+      required: []
+    # risk: fetches pictures as reading a page does, and hands them to the person's own conversation;
+    # for Jan to review
     risk: read
     recommended_policy: allow
 

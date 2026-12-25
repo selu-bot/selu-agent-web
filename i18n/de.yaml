@@ -15,6 +15,9 @@ capabilities:
       find:
         display_name: "Auf der Seite finden"
         description: "Sucht ein Wort oder Muster in der ganzen Seite und nennt passende Links, Schaltflächen, Felder und Bilder."
+      show_pictures:
+        display_name: "Bilder zeigen"
+        description: "Holt Bilder von einer Seite und zeigt sie in der Unterhaltung."
       search:
         display_name: "Im Web suchen"
         description: "Sucht im Web und liest die ersten Treffer gleich mit."

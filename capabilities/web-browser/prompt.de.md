@@ -52,6 +52,15 @@ als `ref` an (an `click`, `fill`, `look`, `read`, `press_key`,
 Fehlschlag „stale“ heißt: aus einem frischen `read` nehmen. Ein `notice`
 über eine Ebene, die die Seite verdeckt: diese Ebene zuerst schließen.
 
+**Bilder für die Person.** `look` zeigt ein Bild nur dir. Will die
+Person Bilder sehen, übergib sie mit `show_pictures` (`refs` von der
+offenen Seite oder `urls`; `find` mit kind `picture` listet sie auf):
+Sie erscheinen in der Unterhaltung bei deiner Antwort. Sag, was sie
+zeigen und woher sie sind; keine Adressliste, keine Beschreibung statt
+der Bilder, kein Dokument, wenn keines verlangt war. Zum Schicken oder
+Mailen die artifact_id aus dem Ergebnis unter `attachments` an das
+Werkzeug der Fähigkeit geben, die sendet.
+
 **Handeln.** `fill` setzt Werte in Felder (mehrere auf einmal mit
 `fields`) und sendet nichts; `click` drückt Schaltflächen; `press_key`
 für Enter und Escape; `browser` für zurück, Scrollen, Menüs unter dem

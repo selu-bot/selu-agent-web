@@ -44,6 +44,15 @@ references like `f2e3`. Pass it as `ref` (to `click`, `fill`, `look`,
 the page; a "stale" failure means: take it from a fresh `read`. A
 `notice` about a layer that covers the page: close that layer first.
 
+**Pictures for the person.** `look` shows a picture to you only. When
+the person wants to see pictures, hand them over with `show_pictures`
+(`refs` from the open page, or `urls`; `find` with kind `picture` lists
+them): they appear in the conversation with your reply. Say what they
+show and where they are from; no list of addresses, no description in
+place of the pictures, no document unless one was asked for. To send or
+mail one, pass its artifact_id from the result under `attachments` to
+the tool of the skill that sends.
+
 **Acting.** `fill` puts values into fields (several at once with
 `fields`) and sends nothing; `click` presses buttons; `press_key` for
 Enter and Escape; `browser` for back, scrolling, hover menus, waiting

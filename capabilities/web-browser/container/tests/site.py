@@ -255,6 +255,19 @@ PAGES = {
           return false;
         }</script>""",
     ),
+    "/gallery": page(
+        "Torten",
+        "<h1>Torten der Saison</h1>"
+        "<figure><img src='/img/torte.jpg' alt='Erdbeertorte mit Sahne' width='600' height='400'></figure>"
+        "<img src='/img/gross.png' alt='Schwarzwälder Kirschtorte' width='600' height='400'>"
+        "<img src='/img/glas.png' alt='Logo mit durchsichtigem Grund' width='300' height='200'>"
+        "<img src='/img/quer.webp' alt='Käsekuchen' width='320' height='240'>"
+        "<img src='/img/punkt.png' alt='Zählpixel' width='16' height='16'>"
+        "<img src='/img/zeichnung.jpg' alt='Zeichnung' width='90' height='90'>"
+        "<img src='/img/seite.png' alt='Keine Torte' width='90' height='90'>"
+        "<img src='/img/fehlt.jpg' alt='Fehlt' width='90' height='90'>"
+        "<p><a href='/page2'>Zur zweiten Seite</a></p>",
+    ),
     "/files": page(
         "Dateien",
         "<h1>Dateien</h1><a href='/doc/liste.pdf'>Liste als PDF</a> <a href='/doc/zahlen.csv'>Zahlen</a> "
@@ -372,6 +385,19 @@ def picture(lines: list[str]) -> bytes:
     return out.getvalue()
 
 
+def photo(width: int, height: int, kind: str, see_through: bool = False) -> bytes:
+    """A picture without text: stripes, so that it does not compress to nothing."""
+    from PIL import Image, ImageDraw
+
+    image = Image.new("RGBA" if see_through else "RGB", (width, height), (0, 0, 0, 0) if see_through else "navy")
+    draw = ImageDraw.Draw(image)
+    for row in range(0, height, 8):
+        draw.line([(0, row), (width, row + height // 7)], fill=(200, row % 255, 90), width=3)
+    out = io.BytesIO()
+    image.save(out, kind)
+    return out.getvalue()
+
+
 def pdf(lines: list[str]) -> bytes:
     """A one-page PDF with real text."""
     text = "BT /F1 18 Tf 50 760 Td " + " ".join(f"({line}) Tj 0 -26 Td" for line in lines) + " ET"
@@ -418,6 +444,17 @@ def files() -> dict[str, tuple[str, bytes]]:
         )
         _files["/download/liste.pdf"] = _files["/doc/liste.pdf"]
         _files["/doc/zahlen.csv"] = ("text/csv", "Monat;Betrag\nJanuar;120\nFebruar;95\n".encode())
+        # Pictures a person may want to see, and things passed off as pictures.
+        _files["/img/torte.jpg"] = ("image/jpeg", photo(1200, 800, "JPEG"))
+        _files["/img/gross.png"] = ("image/png", photo(4200, 2800, "PNG"))
+        _files["/img/glas.png"] = ("image/png", photo(600, 400, "PNG", see_through=True))
+        _files["/img/quer.webp"] = ("image/webp", photo(640, 480, "WEBP"))
+        _files["/img/punkt.png"] = ("image/png", photo(16, 16, "PNG"))
+        _files["/img/zeichnung.jpg"] = (
+            "image/jpeg",
+            b"<svg xmlns='http://www.w3.org/2000/svg' onload='alert(1)'><rect width='9' height='9'/></svg>",
+        )
+        _files["/img/seite.png"] = ("image/png", b"<!doctype html><html><script>alert(1)</script></html>")
         _files["/doc/gross.bin"] = ("application/octet-stream", b"x" * (3 * 1024 * 1024))
     return _files
 

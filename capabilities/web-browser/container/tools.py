@@ -1376,4 +1376,4 @@ BROWSER_TOOLS: dict[str, Callable[[Call, dict], Awaitable[dict]]] = {
 # Every name the container answers to: the tools of today (web.TOOLS, what
 # the manifest offers) and the detailed ones of before, which a
 # conversation begun with them may still call.
-ALL_TOOLS = tuple(BROWSER_TOOLS) + ("read_document", "search", "read", "look", "find", "browser")
+ALL_TOOLS = tuple(BROWSER_TOOLS) + ("read_document", "search", "read", "look", "find", "browser", "show_pictures")

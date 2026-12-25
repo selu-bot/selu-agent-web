@@ -2,7 +2,8 @@
 
 A small set with clear jobs: `read` (a page or a file, whole, in one
 call), `look` (a picture or the page itself, for a model that can see),
-`find`, `search`, `click`, `fill`, `press_key`, `browser` (back, scroll,
+`find`, `show_pictures` (pictures from the web handed to the person as
+files), `search`, `click`, `fill`, `press_key`, `browser` (back, scroll,
 hover, wait, tabs), `sign_in`, `forget_sessions`, `execute_javascript`.
 The detailed tools of before live on in tools.py and do the work.
 """
@@ -13,6 +14,7 @@ import asyncio
 import base64
 import concurrent.futures
 import re
+import time
 from typing import Any, Optional
 from urllib.parse import parse_qs, quote_plus, urljoin, urlparse
 
@@ -720,6 +722,181 @@ async def look(call: Call, args: dict) -> dict:
     }
 
 
+# ── Pictures for the person ──────────────────────────────────────────────────
+
+SHOW_AT_MOST = 8
+SHOW_SECONDS = 70
+_ALT = """el => {
+  const own = (e) => (e.getAttribute('alt') || e.getAttribute('aria-label') || e.getAttribute('title') || '').trim();
+  const img = el.localName === 'img' ? el : el.querySelector('img');
+  let text = own(el) || (img ? own(img) : '');
+  const figure = el.closest('figure');
+  if (!text && figure && figure.querySelector('figcaption')) text = figure.querySelector('figcaption').innerText.trim();
+  return text.replace(/\\s+/g, ' ').slice(0, 200);
+}"""
+
+
+def _listed(value: Any) -> list[str]:
+    if isinstance(value, str):
+        value = [item for item in re.split(r"[,\s]+", value) if item]
+    if not isinstance(value, list):
+        return []
+    return [str(item).strip().strip("[]") for item in value if str(item).strip()]
+
+
+async def show_pictures(call: Call, args: dict) -> dict:
+    """Fetch pictures (by reference on the open page, or by address) so
+    that they can be handed to the person as files.  The browser fetches
+    them, with its cookies and through its proxy; what is done with the
+    bytes happens in finish, once the browser is free."""
+    wanted = [("ref", ref) for ref in _listed(args.get("refs"))] + [("url", url) for url in _listed(args.get("urls"))]
+    if not wanted:
+        return failed(
+            "No picture was named.",
+            "Pass refs (references of pictures on the open page; find with kind=picture lists them) or urls "
+            "(addresses of pictures).",
+        )
+    await call.open()
+    limit = reader.max_bytes(call.config)
+    started = time.monotonic()
+    fetched: list[dict] = []
+    problems: list[dict] = []
+    seen: set[str] = set()
+    for kind, value in wanted[:SHOW_AT_MOST]:
+        name = f"[{value}]" if kind == "ref" else value[:200]
+        if time.monotonic() - started > SHOW_SECONDS:
+            problems.append({"picture": name, "problem": "Not fetched: the pictures before it took too long."})
+            continue
+        shows = ""
+        locator: Optional[Locator] = None
+        if kind == "ref":
+            try:
+                locator = await call.browser.locate(call.thread, call.page, value)
+                source = await locator.evaluate(tools._SOURCE)
+                shows = await locator.evaluate(_ALT)
+            except Stale:
+                problems.append(
+                    {"picture": name, "problem": "The reference is stale: its element is no longer on this page."}
+                )
+                continue
+            except PlaywrightError as exc:
+                problems.append({"picture": name, "problem": f"It could not be looked at: {tools.first_line(exc)}"})
+                continue
+            url = source["url"] or ""
+            if not url.lower().startswith(("http://", "https://", "data:")):
+                problems.append({"picture": name, "problem": "This element has no picture to fetch."})
+                continue
+        else:
+            url = urljoin(call.page.url, value)
+            if not url.lower().startswith(("http://", "https://")):
+                problems.append({"picture": name, "problem": "Only http and https addresses can be fetched."})
+                continue
+        if url in seen:
+            continue
+        seen.add(url)
+        data, content_type, why = await tools.fetch(call, url, limit)
+        if data is None:
+            problems.append({"picture": name, "problem": why})
+            continue
+        fetched.append(
+            {
+                "data": data,
+                "name": name,
+                "filename": tools.filename_of(url, content_type),
+                "address": url if not url.startswith("data:") else "",
+                "shows": shows,
+            }
+        )
+    page_address = call.page.url if call.page.url.lower().startswith(("http://", "https://")) else ""
+    return {
+        "_show": {
+            "fetched": fetched,
+            "problems": problems,
+            "left_out": len(wanted) - min(len(wanted), SHOW_AT_MOST),
+            "page": page_address,
+        }
+    }
+
+
+_UNSAFE_NAME = re.compile(r"[^A-Za-z0-9._-]+")
+
+
+def _file_name(raw: str, media_type: str, taken: set[str]) -> str:
+    stem = _UNSAFE_NAME.sub("-", raw.rsplit(".", 1)[0] if "." in raw else raw).strip("-.")[:60] or "picture"
+    ending = ".png" if media_type == "image/png" else ".jpg"
+    name, number = stem + ending, 1
+    while name.lower() in taken:
+        number += 1
+        name = f"{stem}-{number}{ending}"
+    taken.add(name.lower())
+    return name
+
+
+def hand_over(call: Call, show: dict) -> dict:
+    """Every fetched picture is checked by its content and written anew
+    (pictures.for_the_person), then put on the shelf for the server."""
+    fetched, problems = show["fetched"], list(show["problems"])
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        made = list(pool.map(lambda item: reader.for_the_person(item["data"]), fetched))
+    artifacts: list[dict] = []
+    listed: list[dict] = []
+    taken: set[str] = set()
+    for item, picture in zip(fetched, made, strict=True):
+        if not picture.get("ok"):
+            problems.append({"picture": item["name"], "problem": picture.get("problem") or "It could not be opened."})
+            continue
+        data = base64.b64decode(picture["data"])
+        filename = _file_name(item["filename"], picture["media_type"], taken)
+        artifacts.append(
+            {
+                "capability_artifact_id": call.shelf.put(data, filename, picture["media_type"]),
+                "filename": filename,
+                "mime_type": picture["media_type"],
+            }
+        )
+        entry: dict[str, Any] = {"file": filename, "width": picture["width"], "height": picture["height"]}
+        entry["size_kb"] = max(1, len(data) // 1024)
+        if item["shows"]:
+            entry["shows"] = item["shows"]
+        if item["address"]:
+            entry["address"] = item["address"]
+        listed.append(entry)
+    if not artifacts:
+        answer = failed(
+            "No picture could be handed over.",
+            "Take other pictures of the page (find with kind=picture lists them with their sizes), or tell the "
+            "person that these could not be fetched and give their addresses.",
+        )
+        answer["not_handed_over"] = problems
+        return answer
+    count = len(artifacts)
+    answer: dict[str, Any] = {
+        "status": "ok",
+        "happened": (
+            f"{count} picture{'s are' if count != 1 else ' is'} handed over and "
+            f"{'are' if count != 1 else 'is'} shown to the person together with your reply, as "
+            f"{'pictures' if count != 1 else 'a picture'}. Say in your reply what they show and where they are "
+            "from; do not list their addresses instead, and do not describe them as if the person could not see them."
+        ),
+        "artifacts": artifacts,
+        "handed_over": listed,
+        "to_pass_on": (
+            "Each file in artifacts has an artifact_id (match by filename). To send or mail a picture, pass "
+            'attachments: [{"artifact_id": "..."}] to the tool of the skill that sends.'
+        ),
+    }
+    if show.get("page"):
+        answer["from_page"] = show["page"]
+    if problems:
+        answer["not_handed_over"] = problems
+    if show.get("left_out"):
+        answer["more"] = (
+            f"{show['left_out']} more were named than one call hands over ({SHOW_AT_MOST}); "
+            "call again for them if the person wants more."
+        )
+    return answer
+
+
 # ── After the browser is free: reading files and pictures ────────────────────
 
 
@@ -740,6 +917,9 @@ def finish(call: Call, answer: dict) -> dict:
     whole = answer.pop("_document", None)
     if whole is not None:
         return tools.finish_document(call, call.args, whole)
+    show = answer.pop("_show", None)
+    if show is not None:
+        return hand_over(call, show)
     file = answer.pop("_file", None)
     pictures = answer.pop("_pictures", None) or []
     if file:
@@ -1198,6 +1378,7 @@ HANDLERS = {
     "read": read,
     "look": look,
     "find": find,
+    "show_pictures": show_pictures,
     "click": click,
     "fill": fill,
     "browser": browser,
@@ -1208,6 +1389,7 @@ TOOLS = (
     "read",
     "look",
     "find",
+    "show_pictures",
     "search",
     "click",
     "fill",

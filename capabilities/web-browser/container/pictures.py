@@ -114,6 +114,78 @@ def for_the_model(data: bytes) -> dict | None:
         return None
 
 
+# What a picture may weigh when it is handed to the person (shown in the
+# conversation, passed on to another skill).  Nothing from the web reaches a
+# person's device as it came: every picture is opened here, by its content
+# and never by its name or announced type, and written anew, which leaves
+# behind whatever else the file carried.
+SHOW_SIDE = 2048
+SHOW_BYTES = 3_000_000
+SHOW_POINTS = 40_000_000
+SHOW_SMALLEST = 48
+SHOWN_KINDS = {"JPEG", "MPO", "PNG", "GIF", "WEBP", "BMP", "TIFF"}
+NOT_A_PICTURE = "This is not a picture (its content is something else, whatever its name or type says)."
+
+
+def for_the_person(data: bytes) -> dict:
+    """The picture as it is handed to the person: a JPEG, or a PNG when it
+    is see-through, upright, no larger than SHOW_SIDE and SHOW_BYTES.
+    `ok`, `media_type`, `data` (base64), `width`, `height`; or `ok` false
+    and `problem`."""
+    try:
+        from PIL import Image, ImageOps
+
+        Image.MAX_IMAGE_PIXELS = SHOW_POINTS
+        with Image.open(io.BytesIO(data)) as opened:
+            if opened.format not in SHOWN_KINDS:
+                return {"ok": False, "problem": NOT_A_PICTURE}
+            width, height = opened.size
+            if width * height > SHOW_POINTS:
+                return {"ok": False, "problem": f"The picture is too large to hand over ({width}x{height} points)."}
+            if min(width, height) < SHOW_SMALLEST:
+                return {
+                    "ok": False,
+                    "problem": f"This is an icon or a spacer, not a picture worth showing ({width}x{height} points).",
+                }
+            opened.seek(0)
+            upright = ImageOps.exif_transpose(opened)
+            see_through = upright.mode in ("RGBA", "LA", "PA") or "transparency" in upright.info
+            picture = upright.convert("RGBA") if see_through else upright.convert("RGB")
+        if max(picture.size) > SHOW_SIDE:
+            picture.thumbnail((SHOW_SIDE, SHOW_SIDE), Image.LANCZOS)
+        out = io.BytesIO()
+        media_type = "image/png"
+        if see_through:
+            picture.save(out, "PNG", optimize=True)
+            if out.tell() > SHOW_BYTES:
+                flat = Image.new("RGB", picture.size, "white")
+                flat.paste(picture, mask=picture.split()[-1])
+                picture, see_through = flat, False
+        if not see_through:
+            media_type = "image/jpeg"
+            for side, quality in ((SHOW_SIDE, 85), (SHOW_SIDE, 72), (1600, 72), (1280, 60)):
+                if max(picture.size) > side:
+                    picture.thumbnail((side, side), Image.LANCZOS)
+                out = io.BytesIO()
+                picture.save(out, "JPEG", quality=quality, optimize=True)
+                if out.tell() <= SHOW_BYTES:
+                    break
+            else:
+                return {"ok": False, "problem": "The picture is too heavy to hand over, even made smaller."}
+        return {
+            "ok": True,
+            "media_type": media_type,
+            "data": base64.b64encode(out.getvalue()).decode("ascii"),
+            "width": picture.width,
+            "height": picture.height,
+        }
+    except Exception as exc:  # whatever Pillow cannot open is not handed over
+        log.warning("a picture could not be prepared for the person: %s", type(exc).__name__)
+        if type(exc).__name__ == "DecompressionBombError":
+            return {"ok": False, "problem": "The picture is too large to hand over."}
+        return {"ok": False, "problem": NOT_A_PICTURE}
+
+
 def word_by_word(image: bytes) -> str:
     """The picture read as scattered words (tesseract --psm 11) instead of
     as lines: finds what stands alone, a number in a wide table or a word
@@ -185,6 +257,9 @@ def main() -> None:
     logging.basicConfig(level=logging.WARNING, stream=sys.stderr)
     request = json.loads(sys.stdin.buffer.readline())
     data = sys.stdin.buffer.read()
+    if request.get("hand_over"):
+        sys.stdout.write(json.dumps(for_the_person(data)))
+        return
     filename = str(request.get("filename") or "")
     content_type = str(request.get("content_type") or "")
     is_picture = attachments.kind_of(filename, content_type, data) == "image"
